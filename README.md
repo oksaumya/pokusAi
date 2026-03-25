@@ -80,6 +80,9 @@ Click a scenario in the left sidebar, or **say it aloud** using the voice trigge
 | **Friday biryani** | Fri 8:15 PM | Order from Paradise Biryani House · delivery delay | "biryani", "friday", "dinner" |
 | **Live mode** | Current time | Real-time — fires only if a pattern matches right now | "live", "now", "reset" |
 
+<p align="center">
+  <img src="public/img/pokus.png" alt="PokusAI dashboard — proactive suggestion cards" width="900">
+</p>
 The card appears within ~1 second of clicking (the Python service is called for pattern scoring and LLM reasoning before the SSE broadcast).
 
 ---
