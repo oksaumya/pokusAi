@@ -74,13 +74,13 @@ export async function evaluateRideTrigger(now: CurrentTime): Promise<void> {
   if (mlResult) {
     confidence = mlResult.confidence;
     matchCount = mlResult.match_count;
-    logger.debug("rideTrigger", `[python] confidence=${confidence.toFixed(2)}, matches=${matchCount}`);
+    logger.info("rideTrigger", `[python] confidence=${confidence.toFixed(2)}, matches=${matchCount}`);
   } else {
     // Fallback: TypeScript pattern analyser
     const pattern = analyzeRidePattern(now.dayOfWeek, now.hour, now.minute, now.timestamp);
     confidence = pattern.confidence;
     matchCount = pattern.matchCount;
-    logger.debug("rideTrigger", `[ts fallback] confidence=${confidence.toFixed(2)}`);
+    logger.warn("rideTrigger", `[ts fallback] Python ML unavailable, confidence=${confidence.toFixed(2)}`);
   }
 
   // Calendar boost

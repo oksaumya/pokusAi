@@ -56,9 +56,9 @@ export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
 
   if (mlResult) {
     confidence = mlResult.confidence;
-    logger.debug("foodTrigger", `[python] confidence=${confidence.toFixed(2)}, matches=${mlResult.match_count}`);
+    logger.info("foodTrigger", `[python] confidence=${confidence.toFixed(2)}, matches=${mlResult.match_count}`);
   } else {
-    logger.debug("foodTrigger", `[ts fallback] confidence=${confidence.toFixed(2)}`);
+    logger.warn("foodTrigger", `[ts fallback] Python ML unavailable, confidence=${confidence.toFixed(2)}`);
   }
 
   if (confidence < CONFIDENCE_THRESHOLD) {

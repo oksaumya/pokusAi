@@ -72,14 +72,18 @@ async function post<T>(path: string, body: unknown): Promise<T | null> {
     clearTimeout(timer);
 
     if (!res.ok) {
-      logger.warn("mlServiceClient", `${path} returned ${res.status}`);
+      const errorBody = await res.text().catch(() => "(unreadable)");
+      logger.error("mlServiceClient", `${path} returned ${res.status}: ${errorBody}`);
       return null;
     }
 
     return (await res.json()) as T;
   } catch (err) {
-    // Service not running or timeout — caller uses fallback
-    logger.debug("mlServiceClient", `${path} unreachable: ${err}`);
+    if (err instanceof DOMException && err.name === "AbortError") {
+      logger.warn("mlServiceClient", `${path} timed out after ${TIMEOUT_MS}ms`);
+    } else {
+      logger.warn("mlServiceClient", `${path} unreachable — using fallback`, err);
+    }
     return null;
   }
 }

@@ -6,6 +6,7 @@ for why a suggestion was triggered. Falls back to the provided template
 string if ANTHROPIC_API_KEY is not set or the API call fails.
 """
 
+import asyncio
 import os
 import logging
 from anthropic import AsyncAnthropic, APIError
@@ -60,10 +61,13 @@ async def generate_reasoning(req: ReasoningRequest) -> ReasoningResponse:
         return ReasoningResponse(reasoning=req.fallback, source="fallback")
 
     try:
-        response = await client.messages.create(
-            model=_MODEL,
-            max_tokens=120,
-            messages=[{"role": "user", "content": _build_prompt(req)}],
+        response = await asyncio.wait_for(
+            client.messages.create(
+                model=_MODEL,
+                max_tokens=120,
+                messages=[{"role": "user", "content": _build_prompt(req)}],
+            ),
+            timeout=10.0,
         )
         text = response.content[0].text.strip() if response.content else req.fallback
         logger.info(
@@ -77,9 +81,12 @@ async def generate_reasoning(req: ReasoningRequest) -> ReasoningResponse:
             model=_MODEL,
             tokens_used=response.usage.input_tokens + response.usage.output_tokens,
         )
+    except asyncio.TimeoutError:
+        logger.warning("Claude API timed out after 10s — using fallback")
+        return ReasoningResponse(reasoning=req.fallback, source="fallback")
     except APIError as e:
         logger.warning("Anthropic API error (%s) — using fallback", e)
         return ReasoningResponse(reasoning=req.fallback, source="fallback")
     except Exception as e:
-        logger.warning("Unexpected error in reasoning generator: %s", e)
+        logger.error("Unexpected error in reasoning generator: %s", e, exc_info=True)
         return ReasoningResponse(reasoning=req.fallback, source="fallback")

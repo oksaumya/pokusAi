@@ -20,8 +20,13 @@ async function tick(): Promise<void> {
       `Tick: ${now.date.toLocaleTimeString()} (${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][now.dayOfWeek]})`
     );
 
-    await evaluateRideTrigger(now);
-    await evaluateFoodTrigger(now);
+    // Evaluate triggers independently so one failure doesn't block the other
+    await evaluateRideTrigger(now).catch((err) =>
+      logger.error("triggerLoop", "Ride trigger failed", err)
+    );
+    await evaluateFoodTrigger(now).catch((err) =>
+      logger.error("triggerLoop", "Food trigger failed", err)
+    );
   } catch (err) {
     logger.error("triggerLoop", "Tick error", err);
   }

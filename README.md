@@ -58,8 +58,7 @@ Open two terminals:
 
 ```bash
 # Terminal 1 — Python ML service (port 8000)
-cd python
-uvicorn main:app --port 8000 --reload
+cd python && uvicorn main:app --port 8000 --reload
 
 # Terminal 2 — Next.js app (port 3000)
 npm run dev
