@@ -18,7 +18,7 @@ export interface PlatformRideOption {
   price: number;
   eta: number; // minutes
   surgeMultiplier: number;
-  dataSource: "mock";
+  dataSource: "mock" | "live" | "cached";
 }
 
 export interface PlatformFoodOption {
@@ -29,7 +29,7 @@ export interface PlatformFoodOption {
   totalPrice: number;
   deliveryEta: number; // minutes
   deliveryFee: number;
-  dataSource: "mock";
+  dataSource: "mock" | "live" | "cached";
 }
 
 const RIDE_BASE: Record<

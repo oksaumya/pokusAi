@@ -8,7 +8,6 @@ import {
 } from "./patternEngine";
 import type { FoodPatternResult } from "./types";
 import { getRecentDismissalCount } from "../db/queries/feedback";
-import { RESTAURANTS } from "../seed/patterns";
 
 const LOOKBACK_DAYS = 60;
 
@@ -45,9 +44,13 @@ export function analyzeFoodPattern(
   const preferredRestaurantId = weightedMode(
     relevant.map((e) => ({ value: e.restaurant_id, score: e.score }))
   );
-  const preferredRestaurant = RESTAURANTS.find(
-    (r) => r.id === preferredRestaurantId
-  );
+
+  // Get restaurant name from actual DB rows (works for both scraped and seeded data)
+  const preferredRestaurantName = weightedMode(
+    relevant
+      .filter((e) => e.restaurant_id === preferredRestaurantId)
+      .map((e) => ({ value: e.restaurant_name, score: e.score }))
+  ) || preferredRestaurantId;
 
   const preferredPlatform = weightedMode(
     relevant.map((e) => ({ value: e.platform, score: e.score }))
@@ -57,7 +60,7 @@ export function analyzeFoodPattern(
   );
   const peakMinuteOfDay = weightedPeakMinute(relevant);
 
-  // Get most frequent items for the preferred restaurant
+  // Get most frequent items for the preferred restaurant from actual order data
   const restaurantOrders = relevant.filter(
     (e) => e.restaurant_id === preferredRestaurantId
   );
@@ -85,9 +88,10 @@ export function analyzeFoodPattern(
     .slice(0, 3)
     .map(([name, { price }]) => ({ name, price }));
 
-  // If no items found, use restaurant's default items
-  if (preferredItems.length === 0 && preferredRestaurant) {
-    preferredItems.push(...preferredRestaurant.items.slice(0, 2));
+  // If no items parsed, create a generic entry from the order total
+  if (preferredItems.length === 0 && restaurantOrders.length > 0) {
+    const avgTotal = restaurantOrders.reduce((s, e) => s + e.total_amount, 0) / restaurantOrders.length;
+    preferredItems.push({ name: `${preferredRestaurantName} order`, price: Math.round(avgTotal) });
   }
 
   const avgOrderValue =
@@ -104,7 +108,7 @@ export function analyzeFoodPattern(
   return {
     confidence,
     preferredRestaurantId,
-    preferredRestaurantName: preferredRestaurant?.name ?? preferredRestaurantId,
+    preferredRestaurantName,
     preferredItems,
     preferredPlatform,
     preferredCuisine,
@@ -118,14 +122,14 @@ export function analyzeFoodPattern(
 function emptyResult(): FoodPatternResult {
   return {
     confidence: 0,
-    preferredRestaurantId: "paradise",
-    preferredRestaurantName: "Paradise Biryani House",
+    preferredRestaurantId: "",
+    preferredRestaurantName: "",
     preferredItems: [],
     preferredPlatform: "swiggy",
-    preferredCuisine: "Biryani",
-    peakMinuteOfDay: 20 * 60 + 30,
+    preferredCuisine: "",
+    peakMinuteOfDay: 0,
     matchCount: 0,
-    avgOrderValue: 350,
+    avgOrderValue: 0,
     recentWindowLabel: "",
   };
 }

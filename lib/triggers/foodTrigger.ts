@@ -1,20 +1,19 @@
 import { v4 as uuidv4 } from "uuid";
 import { analyzeFoodPattern } from "../analysis/foodPatternAnalyzer";
-import { getFoodPlatformOptions, getFoodDeliveryMeta } from "../live/pricingMock";
+import { getFoodPlatformOptionsWithLive, getFoodDeliveryMetaWithLive } from "../live/foodPricing";
+import { getFoodPlatformOptions } from "../live/pricingMock";
 import { isCoolingDown, setCooldown } from "./cooldownManager";
 import { getActiveSuggestion, insertSuggestion, hasConfirmedSuggestionToday } from "../db/queries/suggestions";
-import { getAvgDeliveryMinForRestaurant, getFoodEvents } from "../db/queries/food";
+import { getAvgDeliveryMinForRestaurant, getFoodEvents, getAlternativeRestaurantsFromHistory } from "../db/queries/food";
 import { broadcast } from "./suggestionQueue";
 import { logger } from "../utils/logger";
 import type { CurrentTime } from "../utils/timeUtils";
 import { minutesOfDay } from "../utils/timeUtils";
-import { RESTAURANTS } from "../seed/patterns";
 import { analyzePattern, generateReasoning } from "../ai/mlServiceClient";
 
 const CONFIDENCE_THRESHOLD = 0.65;
 const LOOKAHEAD_MIN = 20;   // suggest up to 20 min before typical order time
 const LOOKBEHIND_MIN = 5;   // still suggest up to 5 min after typical order time
-const DELAY_THRESHOLD_MIN = 12;
 const SUGGESTION_TTL_MS = 25 * 60 * 1000;
 
 export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
@@ -76,8 +75,9 @@ export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
 
   // 6. Delivery delay detection
   const histAvg = getAvgDeliveryMinForRestaurant(pattern.preferredRestaurantId);
-  const deliveryMeta = getFoodDeliveryMeta(
+  const deliveryMeta = getFoodDeliveryMetaWithLive(
     pattern.preferredRestaurantId,
+    pattern.preferredRestaurantName,
     now.timestamp,
     histAvg
   );
@@ -96,33 +96,36 @@ export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
   }
 
   // 7. Build platform options for primary restaurant
-  const platforms = getFoodPlatformOptions(
+  const platforms = await getFoodPlatformOptionsWithLive(
     pattern.preferredRestaurantId,
     pattern.preferredItems,
     now.timestamp,
     histAvg
   );
 
-  // 8. Build alternatives (2 backup restaurants by order frequency, excluding primary)
-  const alternativeRestaurantIds = getAlternativeRestaurants(
-    pattern.preferredRestaurantId,
-    now.dayOfWeek
-  );
+  // 8. Build alternatives from user's actual order history
+  const altRestaurants = getAlternativeRestaurantsFromHistory(pattern.preferredRestaurantId, 2);
 
-  const alternatives = alternativeRestaurantIds.map((restaurantId) => {
-    const restaurant = RESTAURANTS.find((r) => r.id === restaurantId)!;
-    const altHistAvg = getAvgDeliveryMinForRestaurant(restaurantId);
+  const alternatives = altRestaurants.map((restaurant) => {
+    let altItems: Array<{ name: string; price: number }> = [];
+    try {
+      altItems = JSON.parse(restaurant.items) as Array<{ name: string; price: number }>;
+    } catch {
+      altItems = [{ name: `${restaurant.restaurant_name} order`, price: Math.round(restaurant.total_amount) }];
+    }
+
+    const altHistAvg = getAvgDeliveryMinForRestaurant(restaurant.restaurant_id);
     const altPlatforms = getFoodPlatformOptions(
-      restaurantId,
-      restaurant.items.slice(0, 2),
+      restaurant.restaurant_id,
+      altItems.slice(0, 2),
       now.timestamp,
       altHistAvg
     );
     const bestAlt = altPlatforms[0]; // fastest
     return {
-      restaurantId,
-      restaurantName: restaurant.name,
-      cuisine: restaurant.cuisine,
+      restaurantId: restaurant.restaurant_id,
+      restaurantName: restaurant.restaurant_name,
+      cuisine: restaurant.cuisine_type,
       platform: bestAlt.platform,
       displayName: bestAlt.displayName,
       items: bestAlt.items,
@@ -173,6 +176,7 @@ export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
     deliveryDelayMin: deliveryMeta.delayMinutes,
     isDelayed: deliveryMeta.isDelayed,
     avgOrderValue: pattern.avgOrderValue,
+    dataSource: platforms[0]?.dataSource ?? "mock",
   };
 
   const suggestion = {
@@ -197,26 +201,3 @@ export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
   );
 }
 
-// Get top 2 alternative restaurants for the same cuisine/meal context
-function getAlternativeRestaurants(
-  primaryId: string,
-  dayOfWeek: number
-): string[] {
-  // For Friday (biryani day), suggest other biryani places
-  const primary = RESTAURANTS.find((r) => r.id === primaryId);
-  if (!primary) return [];
-
-  const alts = RESTAURANTS.filter(
-    (r) => r.id !== primaryId && r.cuisine === primary.cuisine
-  ).slice(0, 2);
-
-  if (alts.length < 2) {
-    // Fill with different cuisine alternatives
-    const more = RESTAURANTS.filter(
-      (r) => r.id !== primaryId && !alts.some((a) => a.id === r.id)
-    ).slice(0, 2 - alts.length);
-    alts.push(...more);
-  }
-
-  return alts.map((r) => r.id);
-}

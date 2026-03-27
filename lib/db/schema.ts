@@ -86,4 +86,66 @@ export function runMigrations(): void {
     CREATE INDEX IF NOT EXISTS idx_suggestions_type_status ON suggestions(type, status);
     CREATE INDEX IF NOT EXISTS idx_feedback_suggestion ON feedback(suggestion_id);
   `);
+
+  // Migration: add scraping columns
+  runUberMigration(db);
+  runSwiggyMigration(db);
+}
+
+function runUberMigration(db: ReturnType<typeof getDb>): void {
+  // Add data_source and uber_trip_id columns if they don't exist
+  // SQLite doesn't have IF NOT EXISTS for ALTER TABLE, so we check the schema
+  const columns = db
+    .prepare("PRAGMA table_info(ride_history)")
+    .all() as unknown as Array<{ name: string }>;
+
+  const columnNames = new Set(columns.map((c) => c.name));
+
+  if (!columnNames.has("data_source")) {
+    db.exec(`ALTER TABLE ride_history ADD COLUMN data_source TEXT NOT NULL DEFAULT 'seed'`);
+  }
+
+  if (!columnNames.has("uber_trip_id")) {
+    db.exec(`ALTER TABLE ride_history ADD COLUMN uber_trip_id TEXT`);
+  }
+
+  // Scrape sessions tracking table
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS scrape_sessions (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      type            TEXT NOT NULL,
+      started_at      INTEGER NOT NULL,
+      completed_at    INTEGER,
+      trips_imported  INTEGER DEFAULT 0,
+      status          TEXT NOT NULL DEFAULT 'running',
+      error           TEXT
+    );
+  `);
+
+  // Unique index on uber_trip_id for deduplication
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_ride_uber_trip_id
+      ON ride_history(uber_trip_id) WHERE uber_trip_id IS NOT NULL;
+  `);
+}
+
+function runSwiggyMigration(db: ReturnType<typeof getDb>): void {
+  const columns = db
+    .prepare("PRAGMA table_info(food_history)")
+    .all() as unknown as Array<{ name: string }>;
+
+  const columnNames = new Set(columns.map((c) => c.name));
+
+  if (!columnNames.has("data_source")) {
+    db.exec(`ALTER TABLE food_history ADD COLUMN data_source TEXT NOT NULL DEFAULT 'seed'`);
+  }
+
+  if (!columnNames.has("swiggy_order_id")) {
+    db.exec(`ALTER TABLE food_history ADD COLUMN swiggy_order_id TEXT`);
+  }
+
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_food_swiggy_order_id
+      ON food_history(swiggy_order_id) WHERE swiggy_order_id IS NOT NULL;
+  `);
 }

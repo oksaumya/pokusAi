@@ -1,190 +1,284 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import VoiceInput from "./VoiceInput";
 
-interface Scenario {
-  id: string;
-  type: "ride" | "food" | "live";
-  label: string;
-  time: string;
-  day: string;
-  description: string;
+interface PlatformStatus {
+  connected: boolean;
+  lastScrape: { timestamp: number; tripsImported?: number; ordersImported?: number; status: string } | null;
 }
 
-const SCENARIOS: Scenario[] = [
-  {
-    id: "morning_traffic",
-    type: "ride",
-    label: "Morning commute",
-    time: "9:05 AM",
-    day: "Monday",
-    description: "Weekday ride to office with traffic delay",
-  },
-  {
-    id: "saturday_gym",
-    type: "ride",
-    label: "Saturday gym",
-    time: "10:40 AM",
-    day: "Saturday",
-    description: "Calendar-triggered gym ride",
-  },
-  {
-    id: "friday_dinner",
-    type: "food",
-    label: "Friday biryani",
-    time: "8:15 PM",
-    day: "Friday",
-    description: "Weekly biryani pattern detected",
-  },
-  {
-    id: "live",
-    type: "live",
-    label: "Live mode",
-    time: "Now",
-    day: "Real time",
-    description: "Use actual current time",
-  },
-];
+interface UberStatus {
+  uber: PlatformStatus;
+  rides: { total: number; scraped: number; seeded: number };
+}
 
-const TYPE_DOT: Record<string, string> = {
-  ride: "bg-blue-400",
-  food: "bg-orange-400",
-  live: "bg-emerald-400",
-};
-
-const TYPE_ACCENT: Record<string, string> = {
-  ride: "border-blue-400",
-  food: "border-orange-400",
-  live: "border-emerald-400",
-};
-
-const TYPE_LABEL: Record<string, string> = {
-  ride: "text-blue-400",
-  food: "text-orange-400",
-  live: "text-emerald-400",
-};
+interface SwiggyStatus {
+  swiggy: PlatformStatus;
+  orders: { total: number; scraped: number; seeded: number };
+}
 
 export default function DemoScenarioSwitcher() {
-  const [active, setActive] = useState<string | null>(null);
+  const [uberStatus, setUberStatus] = useState<UberStatus | null>(null);
+  const [swiggyStatus, setSwiggyStatus] = useState<SwiggyStatus | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
-  async function handleScenario(id: string) {
-    if (loading) return;
-    setLoading(id);
-    setActive(id);
+  const fetchStatus = useCallback(async () => {
     try {
-      await fetch("/api/debug/scenario", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenario: id }),
-      });
-      // Signal SuggestionFeed to reconnect SSE so it picks up the new suggestion
-      window.dispatchEvent(new CustomEvent("pokus:scenario-changed"));
+      const [uberRes, swiggyRes] = await Promise.all([
+        fetch("/api/uber/status").then((r) => r.json()),
+        fetch("/api/swiggy/status").then((r) => r.json()),
+      ]);
+      setUberStatus(uberRes);
+      setSwiggyStatus(swiggyRes);
+    } catch {
+      // Silently fail
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStatus();
+    const interval = setInterval(fetchStatus, 15_000);
+    return () => clearInterval(interval);
+  }, [fetchStatus]);
+
+  async function handleAction(action: string) {
+    if (loading) return;
+    setLoading(action);
+    setMessage(null);
+
+    try {
+      switch (action) {
+        case "uber-login": {
+          setMessage("Opening Chrome — log in to Uber...");
+          const res = await fetch("/api/uber/auth", { method: "POST" });
+          const data = await res.json();
+          setMessage(data.success ? "Uber connected!" : "Login failed or timed out");
+          break;
+        }
+        case "uber-import": {
+          setMessage("Scraping Uber ride history...");
+          const res = await fetch("/api/uber/import-trips", { method: "POST" });
+          const data = await res.json();
+          setMessage(`Imported ${data.imported ?? 0} rides`);
+          break;
+        }
+        case "swiggy-login": {
+          setMessage("Opening Chrome — log in to Swiggy...");
+          const res = await fetch("/api/swiggy/auth", { method: "POST" });
+          const data = await res.json();
+          setMessage(data.success ? "Swiggy connected!" : "Login failed or timed out");
+          break;
+        }
+        case "swiggy-import": {
+          setMessage("Scraping Swiggy order history...");
+          const res = await fetch("/api/swiggy/import-orders", { method: "POST" });
+          const data = await res.json();
+          setMessage(`Imported ${data.imported ?? 0} orders`);
+          break;
+        }
+        case "live": {
+          const hasData = totalRides > 0 || totalOrders > 0;
+          await fetch("/api/debug/scenario", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ scenario: "live" }),
+          });
+          window.dispatchEvent(new CustomEvent("pokus:scenario-changed"));
+          setMessage(hasData ? "Checking patterns..." : "No data imported yet");
+          // Auto-clear message after 3s since results arrive via SSE
+          setTimeout(() => setMessage(null), 3000);
+          break;
+        }
+      }
+      await fetchStatus();
+    } catch (err) {
+      setMessage(`Error: ${String(err)}`);
     } finally {
       setLoading(null);
     }
   }
 
-  return (
-    <aside className="w-[220px] flex-shrink-0 flex flex-col bg-[#0c1220] border-r border-[#1e2d45] overflow-hidden">
+  const uberConnected = uberStatus?.uber?.connected ?? false;
+  const swiggyConnected = swiggyStatus?.swiggy?.connected ?? false;
+  const totalRides = uberStatus?.rides?.total ?? 0;
+  const scrapedRides = uberStatus?.rides?.scraped ?? 0;
+  const totalOrders = swiggyStatus?.orders?.total ?? 0;
+  const scrapedOrders = swiggyStatus?.orders?.scraped ?? 0;
 
+  return (
+    <aside className="w-[260px] flex-shrink-0 flex flex-col bg-sidebar-bg border-r border-sidebar-border overflow-hidden">
       {/* Logo */}
-      <div className="px-5 pt-5 pb-4 border-b border-[#1e2d45]">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 bg-gradient-to-br from-indigo-500 to-indigo-700 rounded-lg flex items-center justify-center shadow-md flex-shrink-0">
-            <span className="text-white text-xs font-bold">P</span>
+      <div className="px-5 pt-6 pb-5 border-b border-sidebar-border">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-indigo-700 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/20 flex-shrink-0">
+            <span className="text-white text-xs font-extrabold">P</span>
           </div>
-          <span className="text-sm font-bold text-[#d4e0f0] tracking-tight">PokusAI</span>
+          <div>
+            <span className="text-sm font-bold text-sidebar-bright tracking-tight">
+              PokusAI
+            </span>
+            <p className="text-[10px] text-sidebar-muted mt-0.5 leading-none">
+              Proactive Assistant
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Section label */}
+      {/* Platforms */}
       <div className="px-5 pt-5 pb-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#4a6080]">
-          Demo scenarios
+        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-sidebar-muted">
+          Platforms
         </span>
       </div>
 
-      {/* Scenario list */}
-      <nav className="flex-1 px-2 space-y-0.5 overflow-y-auto">
-        {SCENARIOS.map((s) => {
-          const isActive = active === s.id;
-          const isLoading = loading === s.id;
+      <div className="flex-1 px-3 space-y-3 overflow-y-auto no-scrollbar">
+        {/* Uber */}
+        <PlatformCard
+          name="Uber"
+          type="ride"
+          connected={uberConnected}
+          dataCount={totalRides}
+          scrapedCount={scrapedRides}
+          dataLabel="rides"
+          loading={loading}
+          onLogin={() => handleAction("uber-login")}
+          onImport={() => handleAction("uber-import")}
+        />
 
-          return (
-            <button
-              key={s.id}
-              onClick={() => handleScenario(s.id)}
-              disabled={!!loading}
-              className={`w-full text-left px-3 py-3 rounded-xl transition-all duration-150 group relative border-l-2 ${
-                isActive
-                  ? `${TYPE_ACCENT[s.type]} bg-[#1a2640]`
-                  : "border-transparent hover:bg-[#131f33]"
-              }`}
-            >
-              <div className="flex items-start gap-2.5">
-                {/* Status dot / spinner */}
-                <div className="mt-[3px] flex-shrink-0">
-                  {isLoading ? (
-                    <span className="block w-2 h-2 border border-[#4a6080] border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <span
-                      className={`block w-2 h-2 rounded-full transition-colors ${
-                        isActive ? TYPE_DOT[s.type] : "bg-[#2a3a50] group-hover:bg-[#3a4a60]"
-                      }`}
-                    />
-                  )}
-                </div>
+        {/* Swiggy */}
+        <PlatformCard
+          name="Swiggy"
+          type="food"
+          connected={swiggyConnected}
+          dataCount={totalOrders}
+          scrapedCount={scrapedOrders}
+          dataLabel="orders"
+          loading={loading}
+          onLogin={() => handleAction("swiggy-login")}
+          onImport={() => handleAction("swiggy-import")}
+        />
 
-                <div className="min-w-0 flex-1">
-                  {/* Time + day row */}
-                  <div className="flex items-baseline gap-1.5 mb-0.5">
-                    <span className={`text-[11px] font-bold leading-none ${isActive ? TYPE_LABEL[s.type] : "text-[#94aac0] group-hover:text-[#b4c8d8]"} transition-colors`}>
-                      {s.time}
-                    </span>
-                    <span className="text-[10px] text-[#4a6080] leading-none">{s.day}</span>
-                  </div>
+        {/* Evaluate now */}
+        <div className="pt-3">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-sidebar-muted px-1">
+            Actions
+          </span>
+          <button
+            onClick={() => handleAction("live")}
+            disabled={!!loading || (totalRides === 0 && totalOrders === 0)}
+            className="w-full mt-2 flex items-center gap-3 px-3.5 py-3 rounded-xl border border-sidebar-border bg-sidebar-surface text-sidebar-text hover:text-emerald-400 hover:bg-sidebar-hover hover:border-emerald-500/20 transition-all duration-200 disabled:opacity-25 disabled:cursor-not-allowed group"
+          >
+            <span className="relative flex h-2.5 w-2.5 flex-shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-40 group-hover:opacity-60" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
+            </span>
+            <div className="text-left">
+              <p className="text-xs font-semibold leading-none">Evaluate now</p>
+              <p className="text-[10px] text-sidebar-muted mt-1 leading-none">
+                Run pattern check
+              </p>
+            </div>
+          </button>
+        </div>
+      </div>
 
-                  {/* Label */}
-                  <p className={`text-xs font-semibold leading-snug truncate transition-colors ${
-                    isActive ? "text-[#d4e0f0]" : "text-[#6a80a0] group-hover:text-[#8aa0b8]"
-                  }`}>
-                    {s.label}
-                  </p>
-
-                  {/* Description — only on active */}
-                  <AnimatePresence initial={false}>
-                    {isActive && (
-                      <motion.p
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.18 }}
-                        className={`text-[10px] leading-snug mt-1 ${TYPE_LABEL[s.type]}`}
-                        style={{ overflow: "hidden" }}
-                      >
-                        {s.description}
-                      </motion.p>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Voice trigger */}
-      <VoiceInput onScenario={handleScenario} disabled={!!loading} />
+      {/* Status message */}
+      <AnimatePresence>
+        {message && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            className="px-4 py-3 border-t border-sidebar-border"
+          >
+            <p className="text-[11px] text-sidebar-text leading-snug">{message}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Footer */}
-      <div className="px-5 py-4 border-t border-[#1e2d45]">
-        <p className="text-[10px] text-[#2a3a50] leading-relaxed">
-          Click a scenario or say it aloud.
+      <div className="px-5 py-4 border-t border-sidebar-border">
+        <p className="text-[10px] text-sidebar-muted leading-relaxed">
+          Connect platforms to import real data. Suggestions use your actual history.
         </p>
       </div>
     </aside>
+  );
+}
+
+function PlatformCard({
+  name,
+  type,
+  connected,
+  dataCount,
+  scrapedCount,
+  dataLabel,
+  loading,
+  onLogin,
+  onImport,
+}: {
+  name: string;
+  type: "ride" | "food";
+  connected: boolean;
+  dataCount: number;
+  scrapedCount: number;
+  dataLabel: string;
+  loading: string | null;
+  onLogin: () => void;
+  onImport: () => void;
+}) {
+  const accent = type === "ride"
+    ? { dot: "bg-blue-400", text: "text-blue-400", border: "border-blue-500/20", bg: "hover:bg-blue-950/20", glow: "shadow-blue-500/10" }
+    : { dot: "bg-orange-400", text: "text-orange-400", border: "border-orange-500/20", bg: "hover:bg-orange-950/20", glow: "shadow-orange-500/10" };
+
+  return (
+    <div className={`rounded-xl border ${connected ? accent.border : "border-sidebar-border"} bg-sidebar-surface p-3.5`}>
+      {/* Header */}
+      <div className="flex items-center gap-2.5 mb-2.5">
+        <span className={`w-2 h-2 rounded-full ${connected ? accent.dot : "bg-sidebar-muted"}`} />
+        <span className={`text-xs font-bold ${connected ? accent.text : "text-sidebar-muted"}`}>
+          {name}
+        </span>
+        <span className={`ml-auto text-[10px] font-medium ${connected ? "text-emerald-400" : "text-sidebar-muted"}`}>
+          {connected ? "Connected" : "Not connected"}
+        </span>
+      </div>
+
+      {/* Data count */}
+      {dataCount > 0 && (
+        <div className="mb-3 px-3 py-2 rounded-lg bg-sidebar-bg/60 border border-sidebar-border">
+          <p className="text-[11px] text-sidebar-text">
+            <span className="font-bold text-sidebar-bright">{scrapedCount}</span>
+            <span className="text-sidebar-muted"> real {dataLabel}</span>
+            {dataCount > scrapedCount && (
+              <span className="text-sidebar-muted/50"> + {dataCount - scrapedCount} other</span>
+            )}
+          </p>
+        </div>
+      )}
+
+      {/* Actions */}
+      <div className="flex gap-2">
+        {!connected ? (
+          <button
+            onClick={onLogin}
+            disabled={!!loading}
+            className={`flex-1 text-[11px] font-semibold py-2 rounded-lg border ${accent.border} ${accent.text} ${accent.bg} transition-all disabled:opacity-30`}
+          >
+            {loading?.includes("login") ? "Opening..." : "Connect"}
+          </button>
+        ) : (
+          <button
+            onClick={onImport}
+            disabled={!!loading}
+            className={`flex-1 text-[11px] font-semibold py-2 rounded-lg border ${accent.border} ${accent.text} ${accent.bg} transition-all disabled:opacity-30`}
+          >
+            {loading?.includes("import") ? "Importing..." : "Import history"}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

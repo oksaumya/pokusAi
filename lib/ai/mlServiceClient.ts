@@ -7,7 +7,8 @@
 import { logger } from "../utils/logger";
 
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
-const TIMEOUT_MS = 5_000;
+const ANALYZE_TIMEOUT_MS = 2_000;   // pattern analysis is pure NumPy — fast
+const REASONING_TIMEOUT_MS = 8_000; // reasoning calls Claude API — needs more time
 
 // ── Types mirroring python/models.py ─────────────────────────────────────────
 
@@ -57,10 +58,10 @@ export interface ReasoningResult {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-async function post<T>(path: string, body: unknown): Promise<T | null> {
+async function post<T>(path: string, body: unknown, timeoutMs: number): Promise<T | null> {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     const res = await fetch(`${ML_SERVICE_URL}${path}`, {
       method: "POST",
@@ -80,7 +81,7 @@ async function post<T>(path: string, body: unknown): Promise<T | null> {
     return (await res.json()) as T;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
-      logger.warn("mlServiceClient", `${path} timed out after ${TIMEOUT_MS}ms`);
+      logger.warn("mlServiceClient", `${path} timed out after ${timeoutMs}ms`);
     } else {
       logger.warn("mlServiceClient", `${path} unreachable — using fallback`, err);
     }
@@ -103,14 +104,14 @@ export async function analyzePattern(
     query_hour: queryHour,
     query_minute: queryMinute,
     query_timestamp_ms: queryTimestampMs,
-  });
+  }, ANALYZE_TIMEOUT_MS);
 }
 
 export async function generateReasoning(
   context: RideReasoningContext | FoodReasoningContext,
   fallback: string
 ): Promise<string> {
-  const result = await post<ReasoningResult>("/reasoning", { context, fallback });
+  const result = await post<ReasoningResult>("/reasoning", { context, fallback }, REASONING_TIMEOUT_MS);
   if (result) {
     logger.debug("mlServiceClient", `Reasoning source: ${result.source}`);
     return result.reasoning;

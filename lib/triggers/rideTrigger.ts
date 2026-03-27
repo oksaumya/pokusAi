@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { analyzeRidePattern } from "../analysis/ridePatternAnalyzer";
 import { getTrafficData } from "../live/trafficClient";
-import { getRidePlatformOptions } from "../live/pricingMock";
+import { getRidePlatformOptionsWithLive } from "../live/pricing";
 import { isCoolingDown, setCooldown } from "./cooldownManager";
 import { getActiveSuggestion, insertSuggestion, hasConfirmedSuggestionToday } from "../db/queries/suggestions";
 import { getSchedulesForDay, getRideEvents } from "../db/queries/rides";
@@ -136,7 +136,7 @@ export async function evaluateRideTrigger(now: CurrentTime): Promise<void> {
   );
 
   // 9. Platform comparison
-  const platforms = getRidePlatformOptions(origin, dest, now.hour, now.timestamp);
+  const platforms = await getRidePlatformOptionsWithLive(origin, dest, now.hour, now.timestamp);
   const recommended = platforms.reduce((best, p) =>
     p.surgeMultiplier < best.surgeMultiplier ? p :
     p.surgeMultiplier === best.surgeMultiplier && p.price < best.price ? p : best

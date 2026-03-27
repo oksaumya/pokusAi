@@ -1,9 +1,11 @@
 import { evaluateRideTrigger } from "./rideTrigger";
 import { evaluateFoodTrigger } from "./foodTrigger";
-import { expireOldSuggestions } from "../db/queries/suggestions";
+import { expireOldSuggestions, getAllActiveSuggestions } from "../db/queries/suggestions";
 import { broadcast } from "./suggestionQueue";
 import { getCurrentTime } from "../utils/timeUtils";
 import { logger } from "../utils/logger";
+import { getRideHistoryCount } from "../db/queries/rides";
+import { getFoodHistoryCount } from "../db/queries/food";
 
 const INTERVAL_MS = 30_000; // 30 seconds
 let loopStarted = false;
@@ -20,13 +22,15 @@ async function tick(): Promise<void> {
       `Tick: ${now.date.toLocaleTimeString()} (${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][now.dayOfWeek]})`
     );
 
-    // Evaluate triggers independently so one failure doesn't block the other
-    await evaluateRideTrigger(now).catch((err) =>
-      logger.error("triggerLoop", "Ride trigger failed", err)
-    );
-    await evaluateFoodTrigger(now).catch((err) =>
-      logger.error("triggerLoop", "Food trigger failed", err)
-    );
+    // Evaluate triggers in parallel so they don't block each other
+    await Promise.all([
+      evaluateRideTrigger(now).catch((err) =>
+        logger.error("triggerLoop", "Ride trigger failed", err)
+      ),
+      evaluateFoodTrigger(now).catch((err) =>
+        logger.error("triggerLoop", "Food trigger failed", err)
+      ),
+    ]);
   } catch (err) {
     logger.error("triggerLoop", "Tick error", err);
   }
@@ -56,10 +60,22 @@ export function stopTriggerLoop(): void {
   }
 }
 
-// Called when demo scenario changes — run a tick immediately
+// Called when user clicks "Evaluate now" — runs tick and broadcasts result
 export async function triggerImmediateTick(): Promise<void> {
-  logger.info("triggerLoop", "Immediate tick triggered by scenario change");
+  logger.info("triggerLoop", "Immediate tick triggered");
   await tick();
+
+  // Broadcast evaluation result so the UI knows the outcome
+  const active = getAllActiveSuggestions();
+  broadcast({
+    type: "system",
+    action: "evaluation_complete",
+    evaluation: {
+      rideCount: getRideHistoryCount(),
+      foodCount: getFoodHistoryCount(),
+      suggestionGenerated: active.length > 0,
+    },
+  });
 }
 
 // Also broadcast an "expired" event to clear stale suggestions from UI

@@ -1,0 +1,197 @@
+{
+  "cookies": [
+    {
+      "name": "__SW",
+      "value": "8UQ2WFzP2jceVuLyPjKiouBYlCETz6VD",
+      "domain": "www.swiggy.com",
+      "path": "/",
+      "expires": 1809124809.569404,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_device_id",
+      "value": "bd289682-6bce-1496-85dc-80c984caec59",
+      "domain": ".www.swiggy.com",
+      "path": "/",
+      "expires": 1806100837.32722,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_sid",
+      "value": "qg490e4bc10-adc5-41cd-8aef-48f95f452",
+      "domain": ".www.swiggy.com",
+      "path": "/",
+      "expires": 1774575609.569672,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_gcl_au",
+      "value": "1.1.82382978.1774564810",
+      "domain": ".swiggy.com",
+      "path": "/",
+      "expires": 1782340810,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "userLocation",
+      "value": "{%22lat%22:%2228.99330%22%2C%22lng%22:%2277.02100%22%2C%22address%22:%22%22%2C%22area%22:%22%22%2C%22showUserDefaultAddressHint%22:false}",
+      "domain": "www.swiggy.com",
+      "path": "/",
+      "expires": 1806100811,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "fontsLoaded",
+      "value": "1",
+      "domain": "www.swiggy.com",
+      "path": "/",
+      "expires": 1777156810,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_gid",
+      "value": "GA1.2.1662729528.1774564810",
+      "domain": ".swiggy.com",
+      "path": "/",
+      "expires": 1774651236,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_gat_0",
+      "value": "1",
+      "domain": ".swiggy.com",
+      "path": "/",
+      "expires": 1774564870,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_is_logged_in",
+      "value": "1",
+      "domain": ".www.swiggy.com",
+      "path": "/",
+      "expires": -1,
+      "httpOnly": false,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_session_tid",
+      "value": "f76f481b6f396176347567f18255eaeca8f468d1f3d6f51f35da9d0eff1e217c7afa6808755c9deb8fdc39efb7ddc9489882d6ddb696eda6e68b8680336feddd90cd3d4f1f34edf78ac748e062ac4b8d2b6c282c418b5323ea797ff94d9e33869bf16ec45123015143e6db4955966379",
+      "domain": ".www.swiggy.com",
+      "path": "/",
+      "expires": 1806100833.43496,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_ga_YE38MFJRBZ",
+      "value": "GS2.1.s1774564810$o1$g1$t1774564836$j34$l0$h0",
+      "domain": ".swiggy.com",
+      "path": "/",
+      "expires": 1809124836.48734,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_ga_34JYJ0BCRN",
+      "value": "GS2.1.s1774564810$o1$g1$t1774564836$j34$l0$h0",
+      "domain": ".swiggy.com",
+      "path": "/",
+      "expires": 1809124836.499691,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "_ga",
+      "value": "GA1.2.1494288936.1774564810",
+      "domain": ".swiggy.com",
+      "path": "/",
+      "expires": 1809124836.505596,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "IDE",
+      "value": "AHWqTUmtbbWscu2Bjbq4A3k02vij4bdvENalGjTz-rqSdPhlajlUSC1AOejIPzkD",
+      "domain": ".doubleclick.net",
+      "path": "/",
+      "expires": 1809124836.970829,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "None"
+    },
+    {
+      "name": "aws-waf-token",
+      "value": "1784c5be-d3b2-4d7b-b7e7-81c2d699fc6e:BQoAYjGd2/UqAAAA:BzFL27kTpktLrJ3tBOJOoDb1JwAuZOKuRGC4uC5wrFAPhFk/cn3dzjn88attdu1/EicTEdyDR99Y2Ida3IL2stxSA9ZpfWawQ71N8Sz90p7jAa4TDXmI/bw7WaMgTKIBkmTS3Q9btmjXNswODtmp0xzERMiU2glnU8LI+9fYBjz5sEgtbEysad/D5wcSkv9AMzEEvSdPXMoe9ecgFEv/jwI7cG2scQDOQoB7n26pDuXS0kWbbmPS",
+      "domain": ".www.swiggy.com",
+      "path": "/",
+      "expires": 1774910438,
+      "httpOnly": false,
+      "secure": true,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": [
+    {
+      "origin": "https://www.swiggy.com",
+      "localStorage": [
+        {
+          "name": "aws_waf_token_challenge_attempts",
+          "value": "{\"attempts\":1,\"lastAttemptTimestamp\":1774564808946}"
+        },
+        {
+          "name": "NRBA_SESSION",
+          "value": "{\"value\":\"80886898daf2a582\",\"inactiveAt\":1774566636293,\"expiresAt\":1774579212491,\"updatedAt\":1774564836435,\"sessionReplayMode\":0,\"sessionReplaySentFirstChunk\":false,\"sessionTraceMode\":0,\"traceHarvestStarted\":false,\"loggingMode\":0,\"serverTimeDiff\":-477,\"custom\":{},\"numOfResets\":0}"
+        },
+        {
+          "name": "aws_waf_referrer",
+          "value": "null"
+        },
+        {
+          "name": "awswaf_token_refresh_timestamp",
+          "value": "1774564809209"
+        },
+        {
+          "name": "_gcl_ls",
+          "value": "{\"schema\":\"gcl\",\"version\":1,\"gcl_ctr\":{\"value\":{\"value\":0,\"timeouts\":0,\"errors\":0,\"creationTimeMs\":1774564810092},\"expires\":1782340810092}}"
+        },
+        {
+          "name": "awswaf_session_storage",
+          "value": "1784c5be-d3b2-4d7b-b7e7-81c2d699fc6e:BQoAYjGd2/YqAAAA:yFV92m26WCOk+O8At1jC1Lkr5xVNUBlfSqe2lWyARAABmX9s4Y+oPeJFbpN2Inx7ghWJp8DLLDs63cI/wtXQEOr4Vy+LzcZqj7UIw2VqH6Xv6jmeDIW8Vn6Qr/TeB+zHnpRkxh/jPpU9Pn5uxnXSCWmO39vYYV3SDlhgcQ0zJv7f0//MUOzxSVtANPoJWTQdSKllFZ9cL6q0aZvr5CsszrfxQSPh3Y+aXniEL0jPUT6zpJISFE0B+sKjn7o74FWOLYg78sB3U6jFCMOTFmA/zFuz3VTSSMChF3ZEcFaa+oOzyqmUKbsm4Nl6/3IFLHNt+vytMmjZB2CIWy6gTnwmXFedqrYvbT2DMiiCFT8iS+pmKNlSZ2qzBl9Vs4f+IqEAdQGZP/QZKC88yuZlXre1aiVuc8mZCutGwum/It49bH1SZCo+yrJNms106TPuLbaPCdn80s4GJFvyqI2zNlEDhr1HPMxvDWx+DA8SU1vS1uLj7qBWpqzgZLLTzJFP9B5Y+Q=="
+        },
+        {
+          "name": "swgy_dweb_analytics_sequence_object",
+          "value": "{\"sid\":\"qg490e4bc10-adc5-41cd-8aef-48f95f452\",\"number\":0}"
+        },
+        {
+          "name": "swgy_dweb_dp_analytics_sequence_object",
+          "value": "{\"sid\":\"qg490e4bc10-adc5-41cd-8aef-48f95f452\",\"number\":19}"
+        },
+        {
+          "name": "swgy_dweb_cartData",
+          "value": "{\"addressId\":\"\",\"restaurantId\":0,\"cartItems\":{},\"mealItems\":{}}"
+        }
+      ]
+    }
+  ]
+}

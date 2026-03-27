@@ -69,11 +69,11 @@ export function analyzeRidePattern(
 function emptyResult(): PatternResult {
   return {
     confidence: 0,
-    preferredOrigin: "Home",
-    preferredDest: "Office",
+    preferredOrigin: "",
+    preferredDest: "",
     preferredPlatform: "uber",
     preferredRideType: "cab",
-    peakMinuteOfDay: 9 * 60,
+    peakMinuteOfDay: 0,
     matchCount: 0,
   };
 }

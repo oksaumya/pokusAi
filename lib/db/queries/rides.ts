@@ -115,3 +115,80 @@ export function getRideHistoryCount(): number {
   const row = db.prepare(`SELECT COUNT(*) as cnt FROM ride_history`).get() as unknown as { cnt: number };
   return row.cnt;
 }
+
+/** Insert a scraped ride, skipping if the uber_trip_id already exists. */
+export function insertScrapedRide(
+  row: Omit<RideHistoryRow, "id"> & { uber_trip_id: string; data_source: string }
+): boolean {
+  const db = getDb();
+  try {
+    db.prepare(
+      `INSERT OR IGNORE INTO ride_history
+        (timestamp, day_of_week, hour, minute, origin_label, origin_lat, origin_lng,
+         dest_label, dest_lat, dest_lng, platform, ride_type, fare, duration_min,
+         surge_multiplier, uber_trip_id, data_source)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      row.timestamp, row.day_of_week, row.hour, row.minute,
+      row.origin_label, row.origin_lat, row.origin_lng,
+      row.dest_label, row.dest_lat, row.dest_lng,
+      row.platform, row.ride_type, row.fare, row.duration_min,
+      row.surge_multiplier, row.uber_trip_id, row.data_source
+    );
+    return true;
+  } catch {
+    return false; // Duplicate uber_trip_id
+  }
+}
+
+/** Get count of scraped vs seeded rides. */
+export function getRideCountsBySource(): Record<string, number> {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT COALESCE(data_source, 'seed') as source, COUNT(*) as cnt
+       FROM ride_history GROUP BY source`
+    )
+    .all() as unknown as Array<{ source: string; cnt: number }>;
+
+  const counts: Record<string, number> = {};
+  for (const r of rows) counts[r.source] = r.cnt;
+  return counts;
+}
+
+/** Insert a scrape session record. */
+export function insertScrapeSession(type: string, startedAt: number): number {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO scrape_sessions (type, started_at, status) VALUES (?, ?, 'running')`
+  ).run(type, startedAt);
+
+  const row = db.prepare(`SELECT last_insert_rowid() as id`).get() as unknown as { id: number };
+  return row.id;
+}
+
+/** Update a scrape session with results. */
+export function completeScrapeSession(
+  id: number,
+  tripsImported: number,
+  error?: string
+): void {
+  const db = getDb();
+  db.prepare(
+    `UPDATE scrape_sessions SET completed_at = ?, trips_imported = ?, status = ?, error = ?
+     WHERE id = ?`
+  ).run(Date.now(), tripsImported, error ? "failed" : "completed", error ?? null, id);
+}
+
+/** Get the last scrape session. */
+export function getLastScrapeSession(): {
+  started_at: number;
+  trips_imported: number;
+  status: string;
+} | null {
+  const db = getDb();
+  const row = db
+    .prepare(`SELECT started_at, trips_imported, status FROM scrape_sessions ORDER BY id DESC LIMIT 1`)
+    .get() as unknown as { started_at: number; trips_imported: number; status: string } | undefined;
+  return row ?? null;
+}

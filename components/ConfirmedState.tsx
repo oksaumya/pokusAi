@@ -19,7 +19,7 @@ export default function ConfirmedState({ message, onDone }: Props) {
         initial={{ scale: 0, rotate: -20 }}
         animate={{ scale: 1, rotate: 0 }}
         transition={{ type: "spring", stiffness: 280, damping: 18 }}
-        className="w-20 h-20 bg-emerald-500 rounded-full flex items-center justify-center shadow-lg shadow-emerald-200"
+        className="w-20 h-20 bg-emerald-500 rounded-full flex items-center justify-center glow-green"
       >
         <motion.svg
           className="w-10 h-10 text-white"
@@ -44,15 +44,17 @@ export default function ConfirmedState({ message, onDone }: Props) {
         transition={{ delay: 0.35 }}
         className="text-center"
       >
-        <p className="text-base font-semibold text-slate-800">All set!</p>
-        <p className="text-sm text-slate-500 mt-1 max-w-xs leading-relaxed">{message}</p>
+        <p className="text-base font-semibold text-text-primary">All set!</p>
+        <p className="text-sm text-text-secondary mt-1 max-w-xs leading-relaxed">
+          {message}
+        </p>
       </motion.div>
       <motion.div
         initial={{ scaleX: 1 }}
         animate={{ scaleX: 0 }}
         transition={{ delay: 0.5, duration: 3.5, ease: "linear" }}
         style={{ transformOrigin: "left" }}
-        className="w-20 h-1 bg-emerald-300 rounded-full"
+        className="w-20 h-1 bg-emerald-500/40 rounded-full"
       />
     </div>
   );

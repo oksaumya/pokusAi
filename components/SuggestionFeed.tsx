@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import RideSuggestionCard from "./RideSuggestionCard";
 import FoodSuggestionCard from "./FoodSuggestionCard";
 import EmptyState from "./EmptyState";
@@ -16,11 +16,18 @@ export interface Suggestion {
   payload: Record<string, unknown>;
 }
 
+interface EvaluationResult {
+  rideCount: number;
+  foodCount: number;
+  suggestionGenerated: boolean;
+}
+
 export default function SuggestionFeed() {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [connected, setConnected] = useState(false);
+  const [evalResult, setEvalResult] = useState<EvaluationResult | null>(null);
   const esRef = useRef<EventSource | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const evalDismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const connect = useCallback(() => {
     if (esRef.current) {
@@ -30,17 +37,18 @@ export default function SuggestionFeed() {
     const es = new EventSource("/api/suggestions/stream");
     esRef.current = es;
 
-    es.addEventListener("open", () => setConnected(true));
-
     es.addEventListener("suggestion", (e: MessageEvent) => {
       try {
         const data = JSON.parse(e.data) as {
           type: string;
           action: string;
           suggestion?: Suggestion;
+          evaluation?: EvaluationResult;
         };
 
         if (data.action === "new" && data.suggestion) {
+          // Clear any "no pattern" message when a suggestion arrives
+          setEvalResult(null);
           setSuggestions((prev) => {
             if (prev.some((s) => s.id === data.suggestion!.id)) return prev;
             const filtered = prev.filter((s) => s.type !== data.type);
@@ -50,6 +58,14 @@ export default function SuggestionFeed() {
           setSuggestions((prev) =>
             prev.filter((s) => s.type !== data.type)
           );
+        } else if (data.action === "evaluation_complete" && data.evaluation) {
+          // Only show the result card if no suggestion was generated
+          if (!data.evaluation.suggestionGenerated) {
+            setEvalResult(data.evaluation);
+            // Auto-dismiss after 8 seconds
+            if (evalDismissTimer.current) clearTimeout(evalDismissTimer.current);
+            evalDismissTimer.current = setTimeout(() => setEvalResult(null), 8000);
+          }
         }
       } catch {
         // ignore parse errors
@@ -57,7 +73,7 @@ export default function SuggestionFeed() {
     });
 
     es.addEventListener("error", () => {
-      setConnected(false);
+      // EventSource auto-reconnects on error
     });
   }, []);
 
@@ -67,19 +83,19 @@ export default function SuggestionFeed() {
     return () => {
       esRef.current?.close();
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+      if (evalDismissTimer.current) clearTimeout(evalDismissTimer.current);
     };
   }, [connect]);
 
-  // Listen for scenario changes — reconnect SSE so the initial
-  // "send all active suggestions on connect" picks up the new card
+  // Listen for scenario changes — reconnect SSE
   useEffect(() => {
     function onScenarioChanged() {
       setSuggestions([]);
-      // Give triggerImmediateTick() ~800ms to finish writing to DB, then reconnect
+      setEvalResult(null);
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
       reconnectTimer.current = setTimeout(() => {
         connect();
-      }, 800);
+      }, 200);
     }
 
     window.addEventListener("pokus:scenario-changed", onScenarioChanged);
@@ -97,7 +113,16 @@ export default function SuggestionFeed() {
   return (
     <div className="space-y-4">
       <AnimatePresence mode="popLayout">
-        {suggestions.length === 0 ? (
+        {/* Evaluation result banner — shows when no patterns found */}
+        {evalResult && suggestions.length === 0 && (
+          <EvaluationBanner
+            key="eval-banner"
+            result={evalResult}
+            onDismiss={() => setEvalResult(null)}
+          />
+        )}
+
+        {suggestions.length === 0 && !evalResult ? (
           <EmptyState key="empty" />
         ) : (
           suggestions.map((suggestion) =>
@@ -120,5 +145,93 @@ export default function SuggestionFeed() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function EvaluationBanner({
+  result,
+  onDismiss,
+}: {
+  result: EvaluationResult;
+  onDismiss: () => void;
+}) {
+  const totalData = result.rideCount + result.foodCount;
+  const hasNoData = totalData === 0;
+
+  let title: string;
+  let description: string;
+  let icon: React.ReactNode;
+
+  if (hasNoData) {
+    title = "No data yet";
+    description =
+      "Connect Uber or Swiggy from the sidebar and import your history to start getting suggestions.";
+    icon = (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
+      </svg>
+    );
+  } else {
+    title = "No patterns matched right now";
+    description = `Checked ${result.rideCount} ride${result.rideCount !== 1 ? "s" : ""} and ${result.foodCount} order${result.foodCount !== 1 ? "s" : ""}. Suggestions appear when your current time matches a learned habit.`;
+    icon = (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+      </svg>
+    );
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8, scale: 0.97 }}
+      transition={{ type: "spring", stiffness: 300, damping: 28 }}
+      className="card px-5 py-5"
+    >
+      <div className="flex items-start gap-3.5">
+        <div className="w-10 h-10 rounded-xl bg-dark-surface border border-dark-border flex items-center justify-center text-text-muted flex-shrink-0">
+          {icon}
+        </div>
+        <div className="flex-1 min-w-0">
+          <h3 className="text-sm font-semibold text-text-primary mb-1">{title}</h3>
+          <p className="text-[13px] text-text-secondary leading-relaxed">
+            {description}
+          </p>
+
+          {!hasNoData && (
+            <div className="flex items-center gap-3 mt-3">
+              {result.rideCount > 0 && (
+                <span className="text-[11px] text-blue-400/80 bg-blue-500/10 border border-blue-500/15 px-2 py-0.5 rounded-full font-medium">
+                  {result.rideCount} ride{result.rideCount !== 1 ? "s" : ""}
+                </span>
+              )}
+              {result.foodCount > 0 && (
+                <span className="text-[11px] text-orange-400/80 bg-orange-500/10 border border-orange-500/15 px-2 py-0.5 rounded-full font-medium">
+                  {result.foodCount} order{result.foodCount !== 1 ? "s" : ""}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        <button
+          onClick={onDismiss}
+          className="w-6 h-6 flex items-center justify-center rounded-lg text-text-muted hover:text-text-secondary hover:bg-dark-hover transition-colors flex-shrink-0"
+        >
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+            <path d="M1 1l10 10M11 1L1 11" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Auto-dismiss progress bar */}
+      <motion.div
+        initial={{ scaleX: 1 }}
+        animate={{ scaleX: 0 }}
+        transition={{ duration: 8, ease: "linear" }}
+        style={{ transformOrigin: "left" }}
+        className="h-0.5 bg-text-muted/20 rounded-full mt-4"
+      />
+    </motion.div>
   );
 }

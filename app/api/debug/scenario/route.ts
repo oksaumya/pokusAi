@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
     // Set demo time override
     setDemoScenario(scenario);
 
-    // Trigger an immediate evaluation
-    await triggerImmediateTick();
+    // Trigger an immediate evaluation (fire-and-forget so UI responds instantly)
+    triggerImmediateTick();
 
     return NextResponse.json({ ok: true, scenario });
   } catch (err) {

@@ -8,9 +8,14 @@ type SSEController = ReadableStreamDefaultController<Uint8Array>;
 const clients = new Set<SSEController>();
 
 export interface SSEEvent {
-  type: "ride" | "food";
-  action: "new" | "expired" | "resolved";
+  type: "ride" | "food" | "system";
+  action: "new" | "expired" | "resolved" | "evaluation_complete";
   suggestion?: unknown;
+  evaluation?: {
+    rideCount: number;
+    foodCount: number;
+    suggestionGenerated: boolean;
+  };
 }
 
 export function registerClient(controller: SSEController): () => void {
