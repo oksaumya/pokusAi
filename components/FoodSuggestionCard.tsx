@@ -81,6 +81,7 @@ export default function FoodSuggestionCard({ suggestion, onDismiss, onConfirm }:
         className="card-food p-6"
       >
         <ConfirmedState
+          title="Order placed!"
           message={`${itemNames} · ${payload.restaurantName} · ${selected.displayName} · ~${selected.deliveryEta} min`}
           onDone={onConfirm}
         />

@@ -2,6 +2,7 @@
 
 import SuggestionFeed from "@/components/SuggestionFeed";
 import DemoScenarioSwitcher from "@/components/DemoScenarioSwitcher";
+import ScenarioCalendar from "@/components/ScenarioCalendar";
 
 export default function Home() {
   return (
@@ -46,8 +47,9 @@ export default function Home() {
 
         {/* Suggestion area */}
         <main className="flex-1 overflow-y-auto">
-          <div className="max-w-lg mx-auto px-6 py-10">
+          <div className="max-w-lg mx-auto px-6 py-10 space-y-6">
             <SuggestionFeed />
+            <ScenarioCalendar />
           </div>
         </main>
       </div>

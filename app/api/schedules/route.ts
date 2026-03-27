@@ -1,52 +1,78 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db/client";
-import { insertRecurringSchedule } from "@/lib/db/queries/rides";
+import {
+  getAllSchedules,
+  insertRecurringSchedule,
+  deleteSchedule,
+  toggleSchedule,
+} from "@/lib/db/queries/rides";
 
-export const runtime = "nodejs";
-
-// GET — list all recurring schedules
 export async function GET() {
-  const db = getDb();
-  const rows = db
-    .prepare(`SELECT * FROM recurring_schedules ORDER BY day_of_week, hour, minute`)
-    .all();
-  return NextResponse.json({ schedules: rows });
-}
-
-// POST — create a new recurring schedule
-export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { label, day_of_week, hour, minute, origin_label, dest_label, ride_type } = body;
-
-    if (!label || day_of_week === undefined || hour === undefined || minute === undefined) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-    }
-
-    insertRecurringSchedule({
-      label,
-      day_of_week,
-      hour,
-      minute,
-      origin_label: origin_label || "",
-      dest_label: dest_label || "",
-      ride_type: ride_type || "cab",
-      enabled: 1,
-    });
-
-    return NextResponse.json({ ok: true });
+    const schedules = getAllSchedules();
+    return NextResponse.json({ schedules });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });
   }
 }
 
-// DELETE — delete a schedule by id (passed as query param)
-export async function DELETE(request: NextRequest) {
-  const id = request.nextUrl.searchParams.get("id");
-  if (!id) {
-    return NextResponse.json({ error: "Missing id" }, { status: 400 });
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { label, type, day_of_week, hour, minute, origin_label, dest_label, ride_type } = body;
+
+    if (
+      typeof label !== "string" || !label.trim() ||
+      typeof day_of_week !== "number" || day_of_week < 0 || day_of_week > 6 ||
+      typeof hour !== "number" || hour < 0 || hour > 23 ||
+      typeof minute !== "number" || minute < 0 || minute > 59 ||
+      typeof origin_label !== "string" || !origin_label.trim() ||
+      typeof dest_label !== "string" || !dest_label.trim()
+    ) {
+      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+    }
+
+    insertRecurringSchedule({
+      label: label.trim(),
+      type: type === "food" ? "food" : "ride",
+      day_of_week,
+      hour,
+      minute,
+      origin_label: origin_label.trim(),
+      dest_label: dest_label.trim(),
+      ride_type: ride_type ?? (type === "food" ? "swiggy" : "cab"),
+      enabled: 1,
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ error: String(err) }, { status: 500 });
   }
-  const db = getDb();
-  db.prepare(`DELETE FROM recurring_schedules WHERE id = ?`).run(Number(id));
-  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const id = parseInt(searchParams.get("id") ?? "", 10);
+    if (isNaN(id)) {
+      return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    }
+    deleteSchedule(id);
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ error: String(err) }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { id, enabled } = body;
+    if (typeof id !== "number" || typeof enabled !== "boolean") {
+      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+    }
+    toggleSchedule(id, enabled);
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ error: String(err) }, { status: 500 });
+  }
 }

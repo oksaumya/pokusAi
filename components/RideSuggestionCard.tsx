@@ -69,6 +69,7 @@ export default function RideSuggestionCard({ suggestion, onDismiss, onConfirm }:
         className="card-ride p-6"
       >
         <ConfirmedState
+          title="Ride confirmed!"
           message={`${selected.displayName} · ${payload.dest} · leaving at ${payload.departureTime}`}
           onDone={onConfirm}
         />

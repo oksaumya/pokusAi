@@ -22,12 +22,13 @@ export interface RideHistoryRow {
 export interface RecurringScheduleRow {
   id: number;
   label: string;
+  type: string; // 'ride' | 'food'
   day_of_week: number;
   hour: number;
   minute: number;
   origin_label: string;
   dest_label: string;
-  ride_type: string;
+  ride_type: string; // ride: cab/auto/moto | food: platform (swiggy/zomato)
   enabled: number;
 }
 
@@ -73,6 +74,23 @@ export function getSchedulesForDay(dayOfWeek: number): RecurringScheduleRow[] {
     .all(dayOfWeek) as unknown as RecurringScheduleRow[];
 }
 
+export function getAllSchedules(): RecurringScheduleRow[] {
+  const db = getDb();
+  return db
+    .prepare(`SELECT * FROM recurring_schedules ORDER BY day_of_week, hour, minute`)
+    .all() as unknown as RecurringScheduleRow[];
+}
+
+export function deleteSchedule(id: number): void {
+  const db = getDb();
+  db.prepare(`DELETE FROM recurring_schedules WHERE id = ?`).run(id);
+}
+
+export function toggleSchedule(id: number, enabled: boolean): void {
+  const db = getDb();
+  db.prepare(`UPDATE recurring_schedules SET enabled = ? WHERE id = ?`).run(enabled ? 1 : 0, id);
+}
+
 export function insertRideHistory(row: Omit<RideHistoryRow, "id">): void {
   const db = getDb();
   db.prepare(
@@ -94,10 +112,10 @@ export function insertRecurringSchedule(
   const db = getDb();
   db.prepare(
     `INSERT OR IGNORE INTO recurring_schedules
-      (label, day_of_week, hour, minute, origin_label, dest_label, ride_type, enabled)
-     VALUES (?,?,?,?,?,?,?,?)`
+      (label, type, day_of_week, hour, minute, origin_label, dest_label, ride_type, enabled)
+     VALUES (?,?,?,?,?,?,?,?,?)`
   ).run(
-    row.label, row.day_of_week, row.hour, row.minute,
+    row.label, row.type ?? "ride", row.day_of_week, row.hour, row.minute,
     row.origin_label, row.dest_label, row.ride_type, row.enabled
   );
 }

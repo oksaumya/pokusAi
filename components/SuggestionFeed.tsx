@@ -27,7 +27,6 @@ export default function SuggestionFeed() {
   const [evalResult, setEvalResult] = useState<EvaluationResult | null>(null);
   const esRef = useRef<EventSource | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const evalDismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const connect = useCallback(() => {
     if (esRef.current) {
@@ -62,9 +61,6 @@ export default function SuggestionFeed() {
           // Only show the result card if no suggestion was generated
           if (!data.evaluation.suggestionGenerated) {
             setEvalResult(data.evaluation);
-            // Auto-dismiss after 8 seconds
-            if (evalDismissTimer.current) clearTimeout(evalDismissTimer.current);
-            evalDismissTimer.current = setTimeout(() => setEvalResult(null), 8000);
           }
         }
       } catch {
@@ -83,7 +79,6 @@ export default function SuggestionFeed() {
     return () => {
       esRef.current?.close();
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
-      if (evalDismissTimer.current) clearTimeout(evalDismissTimer.current);
     };
   }, [connect]);
 
@@ -162,18 +157,29 @@ function EvaluationBanner({
   let description: string;
   let icon: React.ReactNode;
 
+  const hasRides = result.rideCount > 0;
+  const hasFood = result.foodCount > 0;
+
   if (hasNoData) {
-    title = "No data yet";
+    title = "Not enough data";
     description =
-      "Connect Uber or Swiggy from the sidebar and import your history to start getting suggestions.";
+      "Import your real Uber or Swiggy history from the sidebar. Suggestions need at least a few past rides or orders to find a pattern.";
     icon = (
       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
       </svg>
     );
+  } else if ((hasRides || hasFood) && result.rideCount + result.foodCount < 5) {
+    title = "Not enough data to find a pattern";
+    description = `Only ${result.rideCount + result.foodCount} record${result.rideCount + result.foodCount !== 1 ? "s" : ""} found. Import more history — suggestions need repeated behavior at consistent times to learn from.`;
+    icon = (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+      </svg>
+    );
   } else {
-    title = "No patterns matched right now";
-    description = `Checked ${result.rideCount} ride${result.rideCount !== 1 ? "s" : ""} and ${result.foodCount} order${result.foodCount !== 1 ? "s" : ""}. Suggestions appear when your current time matches a learned habit.`;
+    title = "No pattern matched right now";
+    description = `Checked ${result.rideCount > 0 ? `${result.rideCount} ride${result.rideCount !== 1 ? "s" : ""}` : ""}${result.rideCount > 0 && result.foodCount > 0 ? " and " : ""}${result.foodCount > 0 ? `${result.foodCount} order${result.foodCount !== 1 ? "s" : ""}` : ""}. Your history doesn't show a strong habit at this time — try again when you'd typically book.`;
     icon = (
       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
@@ -224,14 +230,6 @@ function EvaluationBanner({
         </button>
       </div>
 
-      {/* Auto-dismiss progress bar */}
-      <motion.div
-        initial={{ scaleX: 1 }}
-        animate={{ scaleX: 0 }}
-        transition={{ duration: 8, ease: "linear" }}
-        style={{ transformOrigin: "left" }}
-        className="h-0.5 bg-text-muted/20 rounded-full mt-4"
-      />
     </motion.div>
   );
 }

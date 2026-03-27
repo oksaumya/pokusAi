@@ -90,6 +90,7 @@ export function runMigrations(): void {
   // Migration: add scraping columns
   runUberMigration(db);
   runSwiggyMigration(db);
+  runScheduleTypeMigration(db);
 }
 
 function runUberMigration(db: ReturnType<typeof getDb>): void {
@@ -148,4 +149,16 @@ function runSwiggyMigration(db: ReturnType<typeof getDb>): void {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_food_swiggy_order_id
       ON food_history(swiggy_order_id) WHERE swiggy_order_id IS NOT NULL;
   `);
+}
+
+function runScheduleTypeMigration(db: ReturnType<typeof getDb>): void {
+  const columns = db
+    .prepare("PRAGMA table_info(recurring_schedules)")
+    .all() as unknown as Array<{ name: string }>;
+
+  const columnNames = new Set(columns.map((c) => c.name));
+
+  if (!columnNames.has("type")) {
+    db.exec(`ALTER TABLE recurring_schedules ADD COLUMN type TEXT NOT NULL DEFAULT 'ride'`);
+  }
 }

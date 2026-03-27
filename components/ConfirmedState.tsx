@@ -3,11 +3,12 @@ import { useEffect } from "react";
 import { motion } from "framer-motion";
 
 interface Props {
+  title?: string;
   message: string;
   onDone: () => void;
 }
 
-export default function ConfirmedState({ message, onDone }: Props) {
+export default function ConfirmedState({ title = "All set!", message, onDone }: Props) {
   useEffect(() => {
     const t = setTimeout(onDone, 4000);
     return () => clearTimeout(t);
@@ -44,7 +45,7 @@ export default function ConfirmedState({ message, onDone }: Props) {
         transition={{ delay: 0.35 }}
         className="text-center"
       >
-        <p className="text-base font-semibold text-text-primary">All set!</p>
+        <p className="text-base font-semibold text-text-primary">{title}</p>
         <p className="text-sm text-text-secondary mt-1 max-w-xs leading-relaxed">
           {message}
         </p>

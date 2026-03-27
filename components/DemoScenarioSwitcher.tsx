@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import ManualSchedulePanel from "./ManualSchedulePanel";
 
 interface PlatformStatus {
   connected: boolean;
@@ -79,15 +80,14 @@ export default function DemoScenarioSwitcher() {
           break;
         }
         case "live": {
-          const hasData = totalRides > 0 || totalOrders > 0;
+          const hasAnyData = totalRides > 0 || totalOrders > 0;
           await fetch("/api/debug/scenario", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ scenario: "live" }),
           });
           window.dispatchEvent(new CustomEvent("pokus:scenario-changed"));
-          setMessage(hasData ? "Checking patterns..." : "No data imported yet");
-          // Auto-clear message after 3s since results arrive via SSE
+          setMessage(hasAnyData ? "Checking patterns..." : "No data available yet");
           setTimeout(() => setMessage(null), 3000);
           break;
         }
@@ -102,10 +102,18 @@ export default function DemoScenarioSwitcher() {
 
   const uberConnected = uberStatus?.uber?.connected ?? false;
   const swiggyConnected = swiggyStatus?.swiggy?.connected ?? false;
-  const totalRides = uberStatus?.rides?.total ?? 0;
+
+  // Real scraped counts — shown in platform cards
   const scrapedRides = uberStatus?.rides?.scraped ?? 0;
-  const totalOrders = swiggyStatus?.orders?.total ?? 0;
   const scrapedOrders = swiggyStatus?.orders?.scraped ?? 0;
+
+  // Demo/seed counts — shown in the demo section
+  const seededRides = uberStatus?.rides?.seeded ?? 0;
+  const seededOrders = swiggyStatus?.orders?.seeded ?? 0;
+
+  // Total for enabling evaluate button (seed data still works for pattern eval)
+  const totalRides = uberStatus?.rides?.total ?? 0;
+  const totalOrders = swiggyStatus?.orders?.total ?? 0;
 
   return (
     <aside className="w-[260px] flex-shrink-0 flex flex-col bg-sidebar-bg border-r border-sidebar-border overflow-hidden">
@@ -134,31 +142,39 @@ export default function DemoScenarioSwitcher() {
       </div>
 
       <div className="flex-1 px-3 space-y-3 overflow-y-auto no-scrollbar">
-        {/* Uber */}
+        {/* Uber — real scraped data only */}
         <PlatformCard
           name="Uber"
           type="ride"
           connected={uberConnected}
-          dataCount={totalRides}
-          scrapedCount={scrapedRides}
+          realCount={scrapedRides}
           dataLabel="rides"
           loading={loading}
           onLogin={() => handleAction("uber-login")}
           onImport={() => handleAction("uber-import")}
         />
 
-        {/* Swiggy */}
+        {/* Swiggy — real scraped data only */}
         <PlatformCard
           name="Swiggy"
           type="food"
           connected={swiggyConnected}
-          dataCount={totalOrders}
-          scrapedCount={scrapedOrders}
+          realCount={scrapedOrders}
           dataLabel="orders"
           loading={loading}
           onLogin={() => handleAction("swiggy-login")}
           onImport={() => handleAction("swiggy-import")}
         />
+
+        {/* Demo data — always shown so user can load it */}
+        <DemoDataSection
+          seededRides={seededRides}
+          seededOrders={seededOrders}
+          onLoaded={fetchStatus}
+        />
+
+        {/* Manual schedules */}
+        <ManualSchedulePanel />
 
         {/* Evaluate now */}
         <div className="pt-3">
@@ -212,8 +228,7 @@ function PlatformCard({
   name,
   type,
   connected,
-  dataCount,
-  scrapedCount,
+  realCount,
   dataLabel,
   loading,
   onLogin,
@@ -222,16 +237,15 @@ function PlatformCard({
   name: string;
   type: "ride" | "food";
   connected: boolean;
-  dataCount: number;
-  scrapedCount: number;
+  realCount: number;
   dataLabel: string;
   loading: string | null;
   onLogin: () => void;
   onImport: () => void;
 }) {
   const accent = type === "ride"
-    ? { dot: "bg-blue-400", text: "text-blue-400", border: "border-blue-500/20", bg: "hover:bg-blue-950/20", glow: "shadow-blue-500/10" }
-    : { dot: "bg-orange-400", text: "text-orange-400", border: "border-orange-500/20", bg: "hover:bg-orange-950/20", glow: "shadow-orange-500/10" };
+    ? { dot: "bg-blue-400", text: "text-blue-400", border: "border-blue-500/20", bg: "hover:bg-blue-950/20" }
+    : { dot: "bg-orange-400", text: "text-orange-400", border: "border-orange-500/20", bg: "hover:bg-orange-950/20" };
 
   return (
     <div className={`rounded-xl border ${connected ? accent.border : "border-sidebar-border"} bg-sidebar-surface p-3.5`}>
@@ -246,15 +260,12 @@ function PlatformCard({
         </span>
       </div>
 
-      {/* Data count */}
-      {dataCount > 0 && (
+      {/* Real data count */}
+      {realCount > 0 && (
         <div className="mb-3 px-3 py-2 rounded-lg bg-sidebar-bg/60 border border-sidebar-border">
           <p className="text-[11px] text-sidebar-text">
-            <span className="font-bold text-sidebar-bright">{scrapedCount}</span>
+            <span className="font-bold text-sidebar-bright">{realCount}</span>
             <span className="text-sidebar-muted"> real {dataLabel}</span>
-            {dataCount > scrapedCount && (
-              <span className="text-sidebar-muted/50"> + {dataCount - scrapedCount} other</span>
-            )}
           </p>
         </div>
       )}
@@ -279,6 +290,91 @@ function PlatformCard({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+function DemoDataSection({
+  seededRides,
+  seededOrders,
+  onLoaded,
+}: {
+  seededRides: number;
+  seededOrders: number;
+  onLoaded: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const hasData = seededRides > 0 || seededOrders > 0;
+
+  async function handleLoadDemo() {
+    setLoading(true);
+    try {
+      await fetch("/api/demo/seed", { method: "POST" });
+      onLoaded();
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-sidebar-border bg-sidebar-surface p-3.5">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center gap-2.5"
+      >
+        <span className="w-2 h-2 rounded-full bg-sidebar-muted/50 flex-shrink-0" />
+        <span className="text-xs font-bold text-sidebar-muted flex-1 text-left">Demo data</span>
+        <svg
+          width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          className={`text-sidebar-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+        >
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.15 }}
+            className="overflow-hidden"
+          >
+            <div className="mt-2.5 space-y-2.5">
+              <p className="text-[10px] text-sidebar-muted/70 leading-relaxed">
+                Synthetic ride and food history for testing patterns without connecting real accounts.
+              </p>
+
+              {hasData ? (
+                <div className="flex gap-2">
+                  {seededRides > 0 && (
+                    <span className="text-[10px] px-2 py-1 rounded-lg bg-sidebar-bg border border-sidebar-border text-sidebar-muted">
+                      🚗 {seededRides} rides
+                    </span>
+                  )}
+                  {seededOrders > 0 && (
+                    <span className="text-[10px] px-2 py-1 rounded-lg bg-sidebar-bg border border-sidebar-border text-sidebar-muted">
+                      🍔 {seededOrders} orders
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <button
+                  onClick={handleLoadDemo}
+                  disabled={loading}
+                  className="w-full text-[11px] font-semibold py-2 rounded-lg border border-indigo-500/30 text-indigo-400 hover:bg-indigo-950/20 transition-colors disabled:opacity-40"
+                >
+                  {loading ? "Loading..." : "Load demo data"}
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

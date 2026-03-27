@@ -5,7 +5,6 @@ import { hasStorageState } from "../lib/scraper/browserManager";
 import { hasSwiggySession } from "../lib/scraper/swiggyAuth";
 import { getRideHistoryCount } from "../lib/db/queries/rides";
 import { getFoodHistoryCount } from "../lib/db/queries/food";
-import { seedIfEmpty } from "../lib/seed";
 
 export async function initializeServer(): Promise<void> {
   logger.info("startup", "Initializing server...");
@@ -14,9 +13,7 @@ export async function initializeServer(): Promise<void> {
     runMigrations();
     logger.info("startup", "DB migrations complete");
 
-    // Seed demo data if DB is empty
-    seedIfEmpty();
-
+    // Report data status — no seeded data, real data only
     const rideCount = getRideHistoryCount();
     const foodCount = getFoodHistoryCount();
     logger.info("startup", `Data: ${rideCount} rides, ${foodCount} food orders in DB`);
