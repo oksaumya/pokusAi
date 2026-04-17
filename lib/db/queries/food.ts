@@ -135,6 +135,110 @@ export function getAlternativeRestaurantsFromHistory(
     }>;
 }
 
+/** Summary of scraped (real) food data for the sidebar. */
+export function getScrapedFoodSummary(): {
+  total: number;
+  avgAmount: number;
+  topRestaurant: string | null;
+  oldestMs: number | null;
+  newestMs: number | null;
+} | null {
+  const db = getDb();
+  const stats = db
+    .prepare(
+      `SELECT COUNT(*) as total, AVG(total_amount) as avg_amount,
+              MIN(timestamp) as oldest_ms, MAX(timestamp) as newest_ms
+       FROM food_history WHERE data_source = 'scraped'`
+    )
+    .get() as { total: number; avg_amount: number; oldest_ms: number; newest_ms: number } | undefined;
+
+  if (!stats || stats.total === 0) return null;
+
+  const topRow = db
+    .prepare(
+      `SELECT restaurant_name FROM food_history WHERE data_source = 'scraped'
+       GROUP BY restaurant_id ORDER BY COUNT(*) DESC LIMIT 1`
+    )
+    .get() as { restaurant_name: string } | undefined;
+
+  return {
+    total: stats.total,
+    avgAmount: Math.round(stats.avg_amount ?? 0),
+    topRestaurant: topRow?.restaurant_name ?? null,
+    oldestMs: stats.oldest_ms,
+    newestMs: stats.newest_ms,
+  };
+}
+
+/**
+ * Remove corrupted scraped orders from the database.
+ * Targets: UI text restaurant names, ₹0 generic items, very short names.
+ * Returns the number of rows deleted.
+ */
+export function cleanupCorruptedOrders(): number {
+  const db = getDb();
+
+  // Build IN clause for known UI text strings
+  const blocklist = [
+    "my account", "view details", "sign in", "login", "logout",
+    "help", "support", "reorder", "delivered", "cancelled",
+    "show more", "load more", "view more", "swiggy", "cart",
+    "search", "offers", "my orders", "track order", "home",
+    "re-order", "view order details", "rate order",
+  ];
+
+  const placeholders = blocklist.map(() => "?").join(", ");
+
+  const result = db.prepare(
+    `DELETE FROM food_history
+     WHERE data_source = 'scraped'
+       AND (
+         LOWER(TRIM(restaurant_name)) IN (${placeholders})
+         OR (total_amount = 0 AND items LIKE '%"name":"Order"%' AND items LIKE '%"price":0%')
+         OR LENGTH(TRIM(restaurant_name)) <= 2
+       )`
+  ).run(...blocklist);
+
+  const deleted = result.changes;
+  if (deleted > 0) {
+    console.log(`[foodCleanup] Removed ${deleted} corrupted order(s) from food_history`);
+  }
+  return deleted;
+}
+
+/**
+ * Get count of orders with suspicious data (for status endpoint).
+ */
+export function getDataQualityInfo(): {
+  zeroTotalCount: number;
+  suspiciousNames: string[];
+  totalScraped: number;
+} {
+  const db = getDb();
+
+  const zeroRow = db.prepare(
+    `SELECT COUNT(*) as cnt FROM food_history WHERE data_source = 'scraped' AND total_amount = 0`
+  ).get() as { cnt: number };
+
+  const totalRow = db.prepare(
+    `SELECT COUNT(*) as cnt FROM food_history WHERE data_source = 'scraped'`
+  ).get() as { cnt: number };
+
+  // Check for names that look suspicious (very short, or matching common UI patterns)
+  const suspRows = db.prepare(
+    `SELECT DISTINCT restaurant_name FROM food_history
+     WHERE data_source = 'scraped'
+       AND (LENGTH(TRIM(restaurant_name)) <= 3 OR total_amount = 0)
+     LIMIT 10`
+  ).all() as Array<{ restaurant_name: string }>;
+
+  return {
+    zeroTotalCount: zeroRow.cnt,
+    suspiciousNames: suspRows.map((r) => r.restaurant_name),
+    totalScraped: totalRow.cnt,
+  };
+}
+
 /** Get count of scraped vs seeded food orders. */
 export function getFoodCountsBySource(): Record<string, number> {
   const db = getDb();

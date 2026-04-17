@@ -67,22 +67,54 @@ export async function scrapeUberTrips(maxTrips = 60): Promise<ScrapedTrip[]> {
     });
 
     const uniqueLinks = [...new Set(tripLinks)].slice(0, maxTrips);
+
+    if (uniqueLinks.length === 0) {
+      logger.warn(
+        "uberTripScraper",
+        "No trip links found on the page. The page structure may have changed, or there are no trips in your history."
+      );
+      return [];
+    }
+
     logger.info("uberTripScraper", `Found ${uniqueLinks.length} trip links`);
 
     const trips: ScrapedTrip[] = [];
+    const warnings: string[] = [];
 
     for (const link of uniqueLinks) {
       try {
         const trip = await scrapeSingleTrip(page, link);
-        if (trip) trips.push(trip);
+        if (trip) {
+          // Track partial data warnings
+          if (trip.fare === 0) warnings.push(`Trip ${trip.uberTripId}: fare could not be extracted`);
+          if (trip.durationMin === 25 && trip.distanceKm === 0) {
+            warnings.push(`Trip ${trip.uberTripId}: duration/distance used defaults — page structure may differ`);
+          }
+          if (!trip.pickupAddress) warnings.push(`Trip ${trip.uberTripId}: pickup address not found`);
+          if (!trip.dropoffAddress) warnings.push(`Trip ${trip.uberTripId}: dropoff address not found`);
+          trips.push(trip);
+        }
         // Random delay to avoid rate-limiting
         await page.waitForTimeout(1500 + Math.random() * 2000);
       } catch (err) {
         logger.warn("uberTripScraper", `Failed to scrape trip: ${link}`, err);
+        warnings.push(`Failed to scrape trip: ${link} — ${String(err)}`);
       }
     }
 
-    logger.info("uberTripScraper", `Successfully scraped ${trips.length} trips`);
+    if (warnings.length > 0) {
+      logger.warn(
+        "uberTripScraper",
+        `Completed with ${warnings.length} warning(s):\n  ${warnings.slice(0, 10).join("\n  ")}`
+      );
+    }
+
+    const skipped = uniqueLinks.length - trips.length;
+    if (skipped > 0) {
+      logger.warn("uberTripScraper", `Skipped ${skipped}/${uniqueLinks.length} trips (date could not be parsed or page failed to load)`);
+    }
+
+    logger.info("uberTripScraper", `Successfully scraped ${trips.length}/${uniqueLinks.length} trips`);
     return trips;
   } finally {
     await page.close();
@@ -200,8 +232,28 @@ async function scrapeSingleTrip(
   }
 
   if (timestamp === 0) {
-    logger.warn("uberTripScraper", `Could not parse date for trip ${uberTripId}`);
+    logger.warn(
+      "uberTripScraper",
+      `Could not parse date for trip ${uberTripId}. Raw date text: "${tripData.dateText || "(empty)"}". ` +
+      `This trip will be skipped. The page structure may have changed.`
+    );
     return null;
+  }
+
+  if (tripData.fare === 0) {
+    logger.warn(
+      "uberTripScraper",
+      `Trip ${uberTripId}: fare not found on page. Expected a currency symbol (₹/$) followed by amount. ` +
+      `The trip will be imported with fare=0.`
+    );
+  }
+
+  if (!tripData.pickup && !tripData.dropoff) {
+    logger.warn(
+      "uberTripScraper",
+      `Trip ${uberTripId}: no addresses found. Expected elements with data-testid="address" or class*="address". ` +
+      `The trip will be imported with empty addresses.`
+    );
   }
 
   return {
@@ -214,7 +266,7 @@ async function scrapeSingleTrip(
     rideType: mapUberRideType(tripData.rideType),
     durationMin: tripData.durationMin || 25,
     distanceKm: tripData.distanceKm || 0,
-    surgeMultiplier: 1.0, // Not available from trip detail
+    surgeMultiplier: 1.0,
   };
 }
 

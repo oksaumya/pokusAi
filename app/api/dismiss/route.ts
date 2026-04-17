@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     insertFeedback({ suggestion_id: suggestionId, action: "dismissed", timestamp: now });
     setCooldown(type, now, "dismissed");
 
-    broadcast({ type, action: "resolved" });
+    broadcast({ type, action: "resolved", suggestionId });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

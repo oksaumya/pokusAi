@@ -9,14 +9,36 @@ interface PlatformStatus {
   lastScrape: { timestamp: number; tripsImported?: number; ordersImported?: number; status: string } | null;
 }
 
+interface RideSummary {
+  total: number;
+  avgFare: number;
+  topDest: string | null;
+  oldestMs: number | null;
+  newestMs: number | null;
+}
+
+interface FoodSummary {
+  total: number;
+  avgAmount: number;
+  topRestaurant: string | null;
+  oldestMs: number | null;
+  newestMs: number | null;
+}
+
 interface UberStatus {
   uber: PlatformStatus;
-  rides: { total: number; scraped: number; seeded: number };
+  rides: { scraped: number };
+  rideSummary: RideSummary | null;
 }
 
 interface SwiggyStatus {
   swiggy: PlatformStatus;
-  orders: { total: number; scraped: number; seeded: number };
+  orders: { scraped: number };
+  foodSummary: FoodSummary | null;
+}
+
+function fmtDate(ms: number): string {
+  return new Date(ms).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 }
 
 export default function DemoScenarioSwitcher() {
@@ -43,6 +65,25 @@ export default function DemoScenarioSwitcher() {
     const interval = setInterval(fetchStatus, 15_000);
     return () => clearInterval(interval);
   }, [fetchStatus]);
+
+  // Replace the generic "Checking patterns..." message with the actual evaluation outcome
+  useEffect(() => {
+    function onEvalComplete(e: Event) {
+      const ev = (e as CustomEvent<{ rideCount: number; foodCount: number; suggestionGenerated: boolean }>).detail;
+      if (ev.suggestionGenerated) {
+        setMessage("Pattern found — suggestion ready");
+      } else if (ev.rideCount + ev.foodCount === 0) {
+        setMessage("No data yet — import history first");
+      } else if (ev.rideCount + ev.foodCount < 5) {
+        setMessage("Not enough history — import more data");
+      } else {
+        setMessage("No pattern matched at this time");
+      }
+      setTimeout(() => setMessage(null), 4000);
+    }
+    window.addEventListener("pokus:evaluation-complete", onEvalComplete);
+    return () => window.removeEventListener("pokus:evaluation-complete", onEvalComplete);
+  }, []);
 
   async function handleAction(action: string) {
     if (loading) return;
@@ -80,15 +121,14 @@ export default function DemoScenarioSwitcher() {
           break;
         }
         case "live": {
-          const hasAnyData = totalRides > 0 || totalOrders > 0;
           await fetch("/api/debug/scenario", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ scenario: "live" }),
           });
           window.dispatchEvent(new CustomEvent("pokus:scenario-changed"));
-          setMessage(hasAnyData ? "Checking patterns..." : "No data available yet");
-          setTimeout(() => setMessage(null), 3000);
+          // Show "evaluating" immediately; pokus:evaluation-complete will replace this
+          setMessage("Evaluating patterns...");
           break;
         }
       }
@@ -102,18 +142,8 @@ export default function DemoScenarioSwitcher() {
 
   const uberConnected = uberStatus?.uber?.connected ?? false;
   const swiggyConnected = swiggyStatus?.swiggy?.connected ?? false;
-
-  // Real scraped counts — shown in platform cards
   const scrapedRides = uberStatus?.rides?.scraped ?? 0;
   const scrapedOrders = swiggyStatus?.orders?.scraped ?? 0;
-
-  // Demo/seed counts — shown in the demo section
-  const seededRides = uberStatus?.rides?.seeded ?? 0;
-  const seededOrders = swiggyStatus?.orders?.seeded ?? 0;
-
-  // Total for enabling evaluate button (seed data still works for pattern eval)
-  const totalRides = uberStatus?.rides?.total ?? 0;
-  const totalOrders = swiggyStatus?.orders?.total ?? 0;
 
   return (
     <aside className="w-[260px] flex-shrink-0 flex flex-col bg-sidebar-bg border-r border-sidebar-border overflow-hidden">
@@ -142,35 +172,26 @@ export default function DemoScenarioSwitcher() {
       </div>
 
       <div className="flex-1 px-3 space-y-3 overflow-y-auto no-scrollbar">
-        {/* Uber — real scraped data only */}
+        {/* Uber */}
         <PlatformCard
           name="Uber"
           type="ride"
           connected={uberConnected}
-          realCount={scrapedRides}
-          dataLabel="rides"
+          summary={uberStatus?.rideSummary ?? null}
           loading={loading}
           onLogin={() => handleAction("uber-login")}
           onImport={() => handleAction("uber-import")}
         />
 
-        {/* Swiggy — real scraped data only */}
+        {/* Swiggy */}
         <PlatformCard
           name="Swiggy"
           type="food"
           connected={swiggyConnected}
-          realCount={scrapedOrders}
-          dataLabel="orders"
+          summary={swiggyStatus?.foodSummary ?? null}
           loading={loading}
           onLogin={() => handleAction("swiggy-login")}
           onImport={() => handleAction("swiggy-import")}
-        />
-
-        {/* Demo data — always shown so user can load it */}
-        <DemoDataSection
-          seededRides={seededRides}
-          seededOrders={seededOrders}
-          onLoaded={fetchStatus}
         />
 
         {/* Manual schedules */}
@@ -183,7 +204,7 @@ export default function DemoScenarioSwitcher() {
           </span>
           <button
             onClick={() => handleAction("live")}
-            disabled={!!loading || (totalRides === 0 && totalOrders === 0)}
+            disabled={!!loading || (scrapedRides === 0 && scrapedOrders === 0)}
             className="w-full mt-2 flex items-center gap-3 px-3.5 py-3 rounded-xl border border-sidebar-border bg-sidebar-surface text-sidebar-text hover:text-emerald-400 hover:bg-sidebar-hover hover:border-emerald-500/20 transition-all duration-200 disabled:opacity-25 disabled:cursor-not-allowed group"
           >
             <span className="relative flex h-2.5 w-2.5 flex-shrink-0">
@@ -217,7 +238,7 @@ export default function DemoScenarioSwitcher() {
       {/* Footer */}
       <div className="px-5 py-4 border-t border-sidebar-border">
         <p className="text-[10px] text-sidebar-muted leading-relaxed">
-          Connect platforms to import real data. Suggestions use your actual history.
+          Connect platforms to import your real history. Suggestions are based entirely on your data.
         </p>
       </div>
     </aside>
@@ -228,8 +249,7 @@ function PlatformCard({
   name,
   type,
   connected,
-  realCount,
-  dataLabel,
+  summary,
   loading,
   onLogin,
   onImport,
@@ -237,15 +257,29 @@ function PlatformCard({
   name: string;
   type: "ride" | "food";
   connected: boolean;
-  realCount: number;
-  dataLabel: string;
+  summary: RideSummary | FoodSummary | null;
   loading: string | null;
   onLogin: () => void;
   onImport: () => void;
 }) {
-  const accent = type === "ride"
-    ? { dot: "bg-blue-400", text: "text-blue-400", border: "border-blue-500/20", bg: "hover:bg-blue-950/20" }
-    : { dot: "bg-orange-400", text: "text-orange-400", border: "border-orange-500/20", bg: "hover:bg-orange-950/20" };
+  const accent =
+    type === "ride"
+      ? { dot: "bg-blue-400", text: "text-blue-400", border: "border-blue-500/20", bg: "hover:bg-blue-950/20" }
+      : { dot: "bg-orange-400", text: "text-orange-400", border: "border-orange-500/20", bg: "hover:bg-orange-950/20" };
+
+  const isRide = type === "ride";
+  const rideSummary = isRide ? (summary as RideSummary | null) : null;
+  const foodSummary = !isRide ? (summary as FoodSummary | null) : null;
+
+  const hasSummary = summary !== null;
+
+  // Build date range string
+  let dateRange: string | null = null;
+  if (summary?.oldestMs && summary?.newestMs) {
+    const from = fmtDate(summary.oldestMs);
+    const to = fmtDate(summary.newestMs);
+    dateRange = from === to ? from : `${from} – ${to}`;
+  }
 
   return (
     <div className={`rounded-xl border ${connected ? accent.border : "border-sidebar-border"} bg-sidebar-surface p-3.5`}>
@@ -260,12 +294,43 @@ function PlatformCard({
         </span>
       </div>
 
-      {/* Real data count */}
-      {realCount > 0 && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-sidebar-bg/60 border border-sidebar-border">
+      {/* Data summary — shown after successful scrape */}
+      {hasSummary && (
+        <div className="mb-3 px-3 py-2.5 rounded-lg bg-sidebar-bg/60 border border-sidebar-border space-y-1.5">
+          {/* Count */}
           <p className="text-[11px] text-sidebar-text">
-            <span className="font-bold text-sidebar-bright">{realCount}</span>
-            <span className="text-sidebar-muted"> real {dataLabel}</span>
+            <span className="font-bold text-sidebar-bright">
+              {summary!.total}
+            </span>
+            <span className="text-sidebar-muted">
+              {" "}{isRide ? "rides imported" : "orders imported"}
+            </span>
+          </p>
+
+          {/* Top destination / top restaurant */}
+          {(rideSummary?.topDest || foodSummary?.topRestaurant) && (
+            <p className="text-[11px] text-sidebar-muted flex items-center gap-1.5">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 opacity-60">
+                {isRide
+                  ? <><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></>
+                  : <><path d="M18 8h1a4 4 0 010 8h-1"/><path d="M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></>
+                }
+              </svg>
+              <span className="truncate">
+                {isRide ? rideSummary!.topDest : foodSummary!.topRestaurant}
+              </span>
+            </p>
+          )}
+
+          {/* Avg fare / avg order value */}
+          <p className="text-[11px] text-sidebar-muted">
+            {isRide
+              ? <>Avg fare <span className="text-sidebar-text font-medium">₹{rideSummary!.avgFare}</span></>
+              : <>Avg order <span className="text-sidebar-text font-medium">₹{foodSummary!.avgAmount}</span></>
+            }
+            {dateRange && (
+              <span className="text-sidebar-muted/60 ml-2">· {dateRange}</span>
+            )}
           </p>
         </div>
       )}
@@ -286,95 +351,10 @@ function PlatformCard({
             disabled={!!loading}
             className={`flex-1 text-[11px] font-semibold py-2 rounded-lg border ${accent.border} ${accent.text} ${accent.bg} transition-all disabled:opacity-30`}
           >
-            {loading?.includes("import") ? "Importing..." : "Import history"}
+            {loading?.includes("import") ? "Importing..." : hasSummary ? "Re-import" : "Import history"}
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-function DemoDataSection({
-  seededRides,
-  seededOrders,
-  onLoaded,
-}: {
-  seededRides: number;
-  seededOrders: number;
-  onLoaded: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const hasData = seededRides > 0 || seededOrders > 0;
-
-  async function handleLoadDemo() {
-    setLoading(true);
-    try {
-      await fetch("/api/demo/seed", { method: "POST" });
-      onLoaded();
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <div className="rounded-xl border border-sidebar-border bg-sidebar-surface p-3.5">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-2.5"
-      >
-        <span className="w-2 h-2 rounded-full bg-sidebar-muted/50 flex-shrink-0" />
-        <span className="text-xs font-bold text-sidebar-muted flex-1 text-left">Demo data</span>
-        <svg
-          width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-          className={`text-sidebar-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-        >
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
-      </button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.15 }}
-            className="overflow-hidden"
-          >
-            <div className="mt-2.5 space-y-2.5">
-              <p className="text-[10px] text-sidebar-muted/70 leading-relaxed">
-                Synthetic ride and food history for testing patterns without connecting real accounts.
-              </p>
-
-              {hasData ? (
-                <div className="flex gap-2">
-                  {seededRides > 0 && (
-                    <span className="text-[10px] px-2 py-1 rounded-lg bg-sidebar-bg border border-sidebar-border text-sidebar-muted">
-                      🚗 {seededRides} rides
-                    </span>
-                  )}
-                  {seededOrders > 0 && (
-                    <span className="text-[10px] px-2 py-1 rounded-lg bg-sidebar-bg border border-sidebar-border text-sidebar-muted">
-                      🍔 {seededOrders} orders
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <button
-                  onClick={handleLoadDemo}
-                  disabled={loading}
-                  className="w-full text-[11px] font-semibold py-2 rounded-lg border border-indigo-500/30 text-indigo-400 hover:bg-indigo-950/20 transition-colors disabled:opacity-40"
-                >
-                  {loading ? "Loading..." : "Load demo data"}
-                </button>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

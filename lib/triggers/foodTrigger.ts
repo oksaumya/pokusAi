@@ -10,10 +10,11 @@ import { logger } from "../utils/logger";
 import type { CurrentTime } from "../utils/timeUtils";
 import { minutesOfDay } from "../utils/timeUtils";
 import { analyzePattern, generateReasoning } from "../ai/mlServiceClient";
+import { UI_TEXT_BLOCKLIST } from "../scraper/swiggyOrderMapper";
 
 const CONFIDENCE_THRESHOLD = 0.65;
-const LOOKAHEAD_MIN = 20;   // suggest up to 20 min before typical order time
-const LOOKBEHIND_MIN = 5;   // still suggest up to 5 min after typical order time
+const LOOKAHEAD_MIN = 20;   
+const LOOKBEHIND_MIN = 5;   
 const SUGGESTION_TTL_MS = 25 * 60 * 1000;
 
 export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
@@ -61,7 +62,28 @@ export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
   }
 
   if (confidence < CONFIDENCE_THRESHOLD) {
-    logger.debug("foodTrigger", `Confidence ${confidence.toFixed(2)} below threshold`);
+    const matchCount = mlResult?.match_count ?? 0;
+    logger.info(
+      "foodTrigger",
+      `No food pattern found: confidence=${confidence.toFixed(2)} (threshold=${CONFIDENCE_THRESHOLD}), ` +
+      `matches=${matchCount}. ${matchCount === 0
+        ? "No historical food orders found for this day/time window in the last 60 days."
+        : `Found ${matchCount} past order(s) but confidence is too low to suggest — the pattern is not strong enough yet.`}`
+    );
+    return;
+  }
+
+  // 4b. Guard: reject corrupted restaurant data
+  if (
+    UI_TEXT_BLOCKLIST.has(pattern.preferredRestaurantName.toLowerCase().trim()) ||
+    pattern.preferredRestaurantName.length <= 2
+  ) {
+    logger.warn(
+      "foodTrigger",
+      `Skipping food suggestion: preferred restaurant "${pattern.preferredRestaurantName}" ` +
+      `appears to be corrupted scraper data (UI text), not a real restaurant. ` +
+      `Re-import Swiggy orders via POST /api/swiggy/import-orders to fix.`
+    );
     return;
   }
 
@@ -88,9 +110,14 @@ export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
   }
 
   if (!inWindow) {
-    logger.debug(
+    const peakHour = Math.floor(peakMinutes / 60);
+    const peakMin = peakMinutes % 60;
+    const peakTimeStr = `${peakHour % 12 || 12}:${String(peakMin).padStart(2, "0")} ${peakHour >= 12 ? "PM" : "AM"}`;
+    logger.info(
       "foodTrigger",
-      `Not in window: currentMin=${currentMinutes}, peakMin=${peakMinutes}, delta=${minutesToPeak}`
+      `Pattern found but not in suggestion window: your usual order time is ~${peakTimeStr}. ` +
+      `Current time is ${minutesToPeak > 0 ? `${minutesToPeak} min before` : `${Math.abs(minutesToPeak)} min after`} the peak. ` +
+      `Window: ${LOOKAHEAD_MIN} min before to ${LOOKBEHIND_MIN} min after.`
     );
     return;
   }
@@ -197,7 +224,7 @@ export async function evaluateFoodTrigger(now: CurrentTime): Promise<void> {
 
   logger.info(
     "foodTrigger",
-    `Created suggestion: ${pattern.preferredRestaurantName}, confidence=${pattern.confidence.toFixed(2)}, delayed=${deliveryMeta.isDelayed}`
+    `Created suggestion: ${pattern.preferredRestaurantName}, confidence=${confidence.toFixed(2)}, delayed=${deliveryMeta.isDelayed}`
   );
 }
 

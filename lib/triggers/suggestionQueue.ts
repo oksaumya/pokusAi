@@ -10,11 +10,14 @@ const clients = new Set<SSEController>();
 export interface SSEEvent {
   type: "ride" | "food" | "system";
   action: "new" | "expired" | "resolved" | "evaluation_complete";
+  suggestionId?: string;
   suggestion?: unknown;
+  message?: string;
   evaluation?: {
     rideCount: number;
     foodCount: number;
     suggestionGenerated: boolean;
+    message?: string;
   };
 }
 

@@ -27,6 +27,8 @@ export default function SuggestionFeed() {
   const [evalResult, setEvalResult] = useState<EvaluationResult | null>(null);
   const esRef = useRef<EventSource | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Track ids that are currently showing the ConfirmedState animation — don't remove them via SSE
+  const confirmingIds = useRef(new Set<string>());
 
   const connect = useCallback(() => {
     if (esRef.current) {
@@ -41,6 +43,7 @@ export default function SuggestionFeed() {
         const data = JSON.parse(e.data) as {
           type: string;
           action: string;
+          suggestionId?: string;
           suggestion?: Suggestion;
           evaluation?: EvaluationResult;
         };
@@ -53,15 +56,21 @@ export default function SuggestionFeed() {
             const filtered = prev.filter((s) => s.type !== data.type);
             return [...filtered, data.suggestion!];
           });
-        } else if (data.action === "expired" || data.action === "resolved") {
-          setSuggestions((prev) =>
-            prev.filter((s) => s.type !== data.type)
-          );
-        } else if (data.action === "evaluation_complete" && data.evaluation) {
-          // Only show the result card if no suggestion was generated
-          if (!data.evaluation.suggestionGenerated) {
-            setEvalResult(data.evaluation);
+        } else if (data.action === "expired") {
+          // Server-side TTL expiry — remove all of this type
+          setSuggestions((prev) => prev.filter((s) => s.type !== data.type));
+        } else if (data.action === "resolved" && data.suggestionId) {
+          // Don't remove cards currently showing ConfirmedState animation
+          if (!confirmingIds.current.has(data.suggestionId)) {
+            setSuggestions((prev) => prev.filter((s) => s.id !== data.suggestionId));
           }
+        } else if (data.action === "evaluation_complete" && data.evaluation) {
+          // Always update so stale banners from prior evaluations never linger
+          setEvalResult(data.evaluation.suggestionGenerated ? null : data.evaluation);
+          // Notify the sidebar so it can show the actual outcome in its status message
+          window.dispatchEvent(
+            new CustomEvent("pokus:evaluation-complete", { detail: data.evaluation })
+          );
         }
       } catch {
         // ignore parse errors
@@ -97,13 +106,20 @@ export default function SuggestionFeed() {
     return () => window.removeEventListener("pokus:scenario-changed", onScenarioChanged);
   }, [connect]);
 
-  const handleDismiss = (id: string) => {
+  const handleDismiss = useCallback((id: string) => {
     setSuggestions((prev) => prev.filter((s) => s.id !== id));
-  };
+  }, []);
 
-  const handleConfirm = (id: string) => {
+  // Called when the user clicks Confirm — marks card as protected from SSE removal
+  const handleConfirming = useCallback((id: string) => {
+    confirmingIds.current.add(id);
+  }, []);
+
+  // Called when ConfirmedState finishes — removes from protection set and from list
+  const handleConfirm = useCallback((id: string) => {
+    confirmingIds.current.delete(id);
     setSuggestions((prev) => prev.filter((s) => s.id !== id));
-  };
+  }, []);
 
   return (
     <div className="space-y-4">
@@ -126,6 +142,7 @@ export default function SuggestionFeed() {
                 key={suggestion.id}
                 suggestion={suggestion}
                 onDismiss={() => handleDismiss(suggestion.id)}
+                onConfirming={() => handleConfirming(suggestion.id)}
                 onConfirm={() => handleConfirm(suggestion.id)}
               />
             ) : (
@@ -133,6 +150,7 @@ export default function SuggestionFeed() {
                 key={suggestion.id}
                 suggestion={suggestion}
                 onDismiss={() => handleDismiss(suggestion.id)}
+                onConfirming={() => handleConfirming(suggestion.id)}
                 onConfirm={() => handleConfirm(suggestion.id)}
               />
             )

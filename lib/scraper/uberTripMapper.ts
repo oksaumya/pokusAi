@@ -65,6 +65,22 @@ export function mapScrapedTripToRow(
   const pickup = matchToKnownLocation(trip.pickupAddress);
   const dropoff = matchToKnownLocation(trip.dropoffAddress);
 
+  if (!pickup) {
+    logger.warn(
+      "uberTripMapper",
+      `Trip ${trip.uberTripId}: pickup address "${trip.pickupAddress || "(empty)"}" did not match any known location ` +
+      `(${KNOWN_LOCATIONS.map(l => l.label).join(", ")}). Using raw address with default Bangalore coordinates. ` +
+      `Add this location to LOCATIONS in lib/seed/patterns.ts or aliases in uberTripMapper.ts if this is a frequent address.`
+    );
+  }
+  if (!dropoff) {
+    logger.warn(
+      "uberTripMapper",
+      `Trip ${trip.uberTripId}: dropoff address "${trip.dropoffAddress || "(empty)"}" did not match any known location. ` +
+      `Using raw address with default Bangalore coordinates.`
+    );
+  }
+
   // Use raw address as label if no known location match
   const originLabel = pickup?.label ?? (trip.pickupAddress.substring(0, 50) || "Unknown");
   const destLabel = dropoff?.label ?? (trip.dropoffAddress.substring(0, 50) || "Unknown");
@@ -76,7 +92,11 @@ export function mapScrapedTripToRow(
   const destLng = dropoff?.lng ?? 77.5946;
 
   if (trip.fare === 0 && trip.durationMin === 0) {
-    logger.warn("uberTripMapper", `Skipping trip ${trip.uberTripId}: no fare or duration`);
+    logger.warn(
+      "uberTripMapper",
+      `Skipping trip ${trip.uberTripId}: both fare and duration are 0. ` +
+      `This usually means the trip detail page could not be parsed. The trip may have been cancelled.`
+    );
     return null;
   }
 
@@ -110,6 +130,28 @@ export function mapScrapedTrips(
   const mapped = trips
     .map(mapScrapedTripToRow)
     .filter((r): r is NonNullable<typeof r> => r !== null);
+
+  const skipped = trips.length - mapped.length;
+  if (skipped > 0) {
+    logger.warn(
+      "uberTripMapper",
+      `${skipped} trip(s) could not be mapped (missing fare & duration). Check logs above for details per trip.`
+    );
+  }
+
+  const unmatchedAddresses = mapped.filter(
+    (r) => r.origin_lat === 12.9716 && r.origin_lng === 77.5946 && r.origin_label !== "Home"
+  ).length + mapped.filter(
+    (r) => r.dest_lat === 12.9716 && r.dest_lng === 77.5946 && r.dest_label !== "Home"
+  ).length;
+
+  if (unmatchedAddresses > 0) {
+    logger.warn(
+      "uberTripMapper",
+      `${unmatchedAddresses} address(es) could not be matched to known locations and are using default Bangalore coordinates. ` +
+      `Pattern matching may be less accurate for these trips.`
+    );
+  }
 
   logger.info("uberTripMapper", `Mapped ${mapped.length}/${trips.length} trips`);
   return mapped;

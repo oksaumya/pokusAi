@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { hasSwiggySession } from "@/lib/scraper/swiggyAuth";
-import { getFoodCountsBySource, getFoodHistoryCount } from "@/lib/db/queries/food";
+import {
+  getFoodCountsBySource,
+  getScrapedFoodSummary,
+  getDataQualityInfo,
+} from "@/lib/db/queries/food";
 import { getLastScrapeSession } from "@/lib/db/queries/rides";
 
 export const runtime = "nodejs";
@@ -9,11 +13,10 @@ export const runtime = "nodejs";
 export async function GET() {
   try {
     const connected = hasSwiggySession();
-    const totalOrders = getFoodHistoryCount();
     const countsBySource = getFoodCountsBySource();
-
-    // Get the last food-specific scrape session
     const lastScrape = getLastScrapeSession();
+    const foodSummary = getScrapedFoodSummary();
+    const dataQuality = getDataQualityInfo();
 
     return NextResponse.json({
       swiggy: {
@@ -27,9 +30,16 @@ export async function GET() {
           : null,
       },
       orders: {
-        total: totalOrders,
         scraped: countsBySource["scraped"] ?? 0,
-        seeded: countsBySource["seed"] ?? 0,
+      },
+      foodSummary,
+      dataQuality: {
+        totalScraped: dataQuality.totalScraped,
+        zeroTotalCount: dataQuality.zeroTotalCount,
+        ...(dataQuality.suspiciousNames.length > 0 && {
+          suspiciousRestaurants: dataQuality.suspiciousNames,
+        }),
+        healthy: dataQuality.totalScraped > 0 && dataQuality.zeroTotalCount === 0,
       },
     });
   } catch (err) {

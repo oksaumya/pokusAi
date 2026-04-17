@@ -10,6 +10,7 @@ import FoodEditDrawer from "./FoodEditDrawer";
 interface Props {
   suggestion: Suggestion;
   onDismiss: () => void;
+  onConfirming: () => void;
   onConfirm: () => void;
 }
 
@@ -42,7 +43,7 @@ interface FoodPayload {
   dataSource: string;
 }
 
-export default function FoodSuggestionCard({ suggestion, onDismiss, onConfirm }: Props) {
+export default function FoodSuggestionCard({ suggestion, onDismiss, onConfirming, onConfirm }: Props) {
   const payload = suggestion.payload as unknown as FoodPayload;
   const [selectedPlatform, setSelectedPlatform] = useState(payload.recommendedPlatform);
   const [confirmed, setConfirmed] = useState(false);
@@ -54,6 +55,7 @@ export default function FoodSuggestionCard({ suggestion, onDismiss, onConfirm }:
   const confidencePct = Math.round(suggestion.confidence * 100);
 
   async function handleConfirm() {
+    onConfirming(); // protect this card from SSE-driven removal while ConfirmedState plays
     setConfirmed(true);
     await fetch("/api/confirm", {
       method: "POST",
@@ -62,13 +64,13 @@ export default function FoodSuggestionCard({ suggestion, onDismiss, onConfirm }:
     });
   }
 
-  async function handleDismiss() {
-    await fetch("/api/dismiss", {
+  function handleDismiss() {
+    onDismiss(); // instant removal — no waiting for network
+    fetch("/api/dismiss", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ suggestionId: suggestion.id, type: "food" }),
     });
-    onDismiss();
   }
 
   if (confirmed) {
@@ -138,7 +140,7 @@ export default function FoodSuggestionCard({ suggestion, onDismiss, onConfirm }:
                 className="inline-flex items-center gap-1.5 text-xs bg-dark-bg/50 border border-dark-border text-text-secondary font-medium px-2.5 py-1 rounded-full"
               >
                 {item.name}
-                <span className="text-text-muted">{item.price}</span>
+                <span className="text-text-muted">₹{item.price}</span>
               </span>
             ))}
           </div>
@@ -221,7 +223,7 @@ export default function FoodSuggestionCard({ suggestion, onDismiss, onConfirm }:
                     </div>
                     <div className="text-right flex-shrink-0 ml-3">
                       <p className="text-sm font-bold text-text-primary">
-                        {alt.totalPrice}
+                        ₹{alt.totalPrice}
                       </p>
                       <p className="text-xs text-text-muted">{alt.deliveryEta} min</p>
                     </div>

@@ -23,7 +23,13 @@ export async function scrapeUberPricing(
   const destLoc = Object.values(LOCATIONS).find((l) => l.label === destLabel);
 
   if (!originLoc || !destLoc) {
-    logger.warn("uberPricingScraper", `Unknown locations: ${originLabel} → ${destLabel}`);
+    const known = Object.values(LOCATIONS).map(l => l.label).join(", ");
+    logger.warn(
+      "uberPricingScraper",
+      `Cannot fetch live pricing: ${!originLoc ? `origin "${originLabel}"` : `destination "${destLabel}"`} ` +
+      `is not a known location. Known locations: ${known}. ` +
+      `Add this location to LOCATIONS in lib/seed/patterns.ts to enable live pricing.`
+    );
     return [];
   }
 
@@ -123,7 +129,13 @@ export async function scrapeUberPricing(
     });
 
     if (pricingData.length === 0) {
-      logger.warn("uberPricingScraper", "No pricing data extracted from page");
+      logger.warn(
+        "uberPricingScraper",
+        `No ride options found for ${originLabel} → ${destLabel}. ` +
+        `Neither product selection elements (data-testid*="product", role="radio") ` +
+        `nor text patterns (e.g. "UberGo ₹247 3 min") were detected on the page. ` +
+        `Uber's web app structure may have changed, or no rides are available for this route.`
+      );
       return [];
     }
 

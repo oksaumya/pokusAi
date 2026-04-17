@@ -53,7 +53,8 @@ export async function evaluateRideTrigger(now: CurrentTime): Promise<void> {
     }
   }
 
-  // 5. Pattern analysis — try Python ML service first, fall back to TS impl
+  // 5. Pattern analysis — run TS analyser once (used as fallback and for origin/dest/rideType)
+  const tsPattern = analyzeRidePattern(now.dayOfWeek, now.hour, now.minute, now.timestamp);
   let confidence = 0;
   let matchCount = 0;
 
@@ -76,10 +77,9 @@ export async function evaluateRideTrigger(now: CurrentTime): Promise<void> {
     matchCount = mlResult.match_count;
     logger.info("rideTrigger", `[python] confidence=${confidence.toFixed(2)}, matches=${matchCount}`);
   } else {
-    // Fallback: TypeScript pattern analyser
-    const pattern = analyzeRidePattern(now.dayOfWeek, now.hour, now.minute, now.timestamp);
-    confidence = pattern.confidence;
-    matchCount = pattern.matchCount;
+    // Fallback: use the already-computed TS pattern
+    confidence = tsPattern.confidence;
+    matchCount = tsPattern.matchCount;
     logger.warn("rideTrigger", `[ts fallback] Python ML unavailable, confidence=${confidence.toFixed(2)}`);
   }
 
@@ -89,16 +89,28 @@ export async function evaluateRideTrigger(now: CurrentTime): Promise<void> {
   }
 
   if (confidence < CONFIDENCE_THRESHOLD && !calendarSignal) {
-    logger.debug("rideTrigger", `Confidence ${confidence.toFixed(2)} below threshold`);
+    logger.info(
+      "rideTrigger",
+      `No ride pattern found: confidence=${confidence.toFixed(2)} (threshold=${CONFIDENCE_THRESHOLD}), ` +
+      `matches=${matchCount}. ${matchCount === 0
+        ? "No historical rides found for this day/time window in the last 60 days."
+        : `Found ${matchCount} past ride(s) but confidence is too low to suggest — the pattern is not strong enough yet.`}`
+    );
     return;
   }
-  if (matchCount === 0 && !calendarSignal) return;
+  if (matchCount === 0 && !calendarSignal) {
+    logger.info(
+      "rideTrigger",
+      "No ride pattern found: 0 matching rides for this day/time in history and no calendar schedule. " +
+      "Import more ride data or add a recurring schedule to enable suggestions."
+    );
+    return;
+  }
 
-  // 6. Origin / dest / rideType
-  const pattern = analyzeRidePattern(now.dayOfWeek, now.hour, now.minute, now.timestamp);
-  const origin = pattern.matchCount > 0 ? pattern.preferredOrigin : (calendarSignal?.origin ?? "Home");
-  const dest = pattern.matchCount > 0 ? pattern.preferredDest : (calendarSignal?.dest ?? "Office");
-  const rideType = pattern.preferredRideType || calendarSignal?.rideType || "cab";
+  // 6. Origin / dest / rideType — from TS pattern or calendar signal
+  const origin = tsPattern.matchCount > 0 ? tsPattern.preferredOrigin : (calendarSignal?.origin ?? "Home");
+  const dest = tsPattern.matchCount > 0 ? tsPattern.preferredDest : (calendarSignal?.dest ?? "Office");
+  const rideType = tsPattern.preferredRideType || calendarSignal?.rideType || "cab";
 
   // 7. Traffic
   const traffic = await getTrafficData(origin, dest, now.timestamp);

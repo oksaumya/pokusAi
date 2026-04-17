@@ -3,7 +3,7 @@ import { hasStorageState } from "@/lib/scraper/browserManager";
 import {
   getRideCountsBySource,
   getLastScrapeSession,
-  getRideHistoryCount,
+  getScrapedRideSummary,
 } from "@/lib/db/queries/rides";
 
 export const runtime = "nodejs";
@@ -12,9 +12,9 @@ export const runtime = "nodejs";
 export async function GET() {
   try {
     const connected = hasStorageState();
-    const totalRides = getRideHistoryCount();
     const countsBySource = getRideCountsBySource();
     const lastScrape = getLastScrapeSession();
+    const rideSummary = getScrapedRideSummary();
 
     return NextResponse.json({
       uber: {
@@ -28,10 +28,9 @@ export async function GET() {
           : null,
       },
       rides: {
-        total: totalRides,
         scraped: countsBySource["scraped"] ?? 0,
-        seeded: countsBySource["seed"] ?? 0,
       },
+      rideSummary,
     });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });

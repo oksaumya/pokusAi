@@ -10,6 +10,7 @@ import RideEditDrawer from "./RideEditDrawer";
 interface Props {
   suggestion: Suggestion;
   onDismiss: () => void;
+  onConfirming: () => void;
   onConfirm: () => void;
 }
 
@@ -32,7 +33,7 @@ interface RidePayload {
   dataSource: string;
 }
 
-export default function RideSuggestionCard({ suggestion, onDismiss, onConfirm }: Props) {
+export default function RideSuggestionCard({ suggestion, onDismiss, onConfirming, onConfirm }: Props) {
   const payload = suggestion.payload as unknown as RidePayload;
   const [selectedPlatform, setSelectedPlatform] = useState(payload.recommendedPlatform);
   const [confirmed, setConfirmed] = useState(false);
@@ -42,6 +43,7 @@ export default function RideSuggestionCard({ suggestion, onDismiss, onConfirm }:
   const confidencePct = Math.round(suggestion.confidence * 100);
 
   async function handleConfirm() {
+    onConfirming(); // protect this card from SSE-driven removal while ConfirmedState plays
     setConfirmed(true);
     await fetch("/api/confirm", {
       method: "POST",
@@ -50,13 +52,13 @@ export default function RideSuggestionCard({ suggestion, onDismiss, onConfirm }:
     });
   }
 
-  async function handleDismiss() {
-    await fetch("/api/dismiss", {
+  function handleDismiss() {
+    onDismiss(); // instant removal — no waiting for network
+    fetch("/api/dismiss", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ suggestionId: suggestion.id, type: "ride" }),
     });
-    onDismiss();
   }
 
   if (confirmed) {

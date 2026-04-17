@@ -74,7 +74,7 @@ export default function PlatformComparison(props: Props) {
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md mb-2 ${colors.bg} ${colors.text}`}>
                 {opt.displayName}
               </span>
-              <span className="text-sm font-bold text-text-primary">{opt.price}</span>
+              <span className="text-sm font-bold text-text-primary">₹{opt.price}</span>
               <span className="text-xs text-text-muted mt-0.5">{opt.eta} min</span>
               {opt.surgeMultiplier > 1.15 && (
                 <span className="text-[10px] text-amber-400 font-medium mt-0.5">
@@ -127,10 +127,10 @@ export default function PlatformComparison(props: Props) {
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md mb-2 ${colors.bg} ${colors.text}`}>
               {opt.displayName}
             </span>
-            <span className="text-sm font-bold text-text-primary">{opt.totalPrice}</span>
+            <span className="text-sm font-bold text-text-primary">₹{opt.totalPrice}</span>
             <span className="text-xs text-text-muted mt-0.5">{opt.deliveryEta} min</span>
             <span className="text-[10px] text-text-muted mt-0.5">
-              {opt.deliveryFee === 0 ? "Free delivery" : `+${opt.deliveryFee} delivery`}
+              {opt.deliveryFee === 0 ? "Free delivery" : `+₹${opt.deliveryFee} delivery`}
             </span>
           </button>
         );

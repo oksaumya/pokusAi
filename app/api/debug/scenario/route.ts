@@ -11,26 +11,25 @@ export async function POST(request: NextRequest) {
   try {
     const { scenario } = await request.json();
 
-    // Clear all non-history suggestions (active, confirmed, expired from demo runs)
-    // so hasConfirmedSuggestionToday() never blocks the demo trigger on repeated runs
+    // Clear all suggestions and feedback so hasConfirmedSuggestionToday() doesn't block re-evaluation
     const db = getDb();
     db.prepare(`DELETE FROM suggestions`).run();
     db.prepare(`DELETE FROM feedback`).run();
 
-    // Double-check active suggestions (shouldn't exist after DELETE, but be safe)
+    // Safety: expire anything that slipped through the DELETE
     const active = getAllActiveSuggestions();
     for (const s of active) {
       updateSuggestionStatus(s.id, "expired");
     }
 
-    // Reset cooldowns so trigger can fire immediately
+    // Reset cooldowns so the trigger can fire immediately
     upsertCooldown("ride", 0, "ignored");
     upsertCooldown("food", 0, "ignored");
 
-    // Clear UI suggestions
+    // Clear UI
     broadcastClearAll();
 
-    // Set demo time override
+    // Clear any time override (no-op in production)
     setDemoScenario(scenario);
 
     // Trigger an immediate evaluation (fire-and-forget so UI responds instantly)

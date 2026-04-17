@@ -4,8 +4,8 @@ import { expireOldSuggestions, getAllActiveSuggestions } from "../db/queries/sug
 import { broadcast } from "./suggestionQueue";
 import { getCurrentTime } from "../utils/timeUtils";
 import { logger } from "../utils/logger";
-import { getRideHistoryCount } from "../db/queries/rides";
-import { getFoodHistoryCount } from "../db/queries/food";
+import { getRideCountsBySource } from "../db/queries/rides";
+import { getFoodCountsBySource } from "../db/queries/food";
 
 const INTERVAL_MS = 30_000; // 30 seconds
 let loopStarted = false;
@@ -67,13 +67,27 @@ export async function triggerImmediateTick(): Promise<void> {
 
   // Broadcast evaluation result so the UI knows the outcome
   const active = getAllActiveSuggestions();
+  const rideCounts = getRideCountsBySource();
+  const foodCounts = getFoodCountsBySource();
+
+  const totalData = (rideCounts["scraped"] ?? 0) + (rideCounts["seeded"] ?? 0)
+    + (foodCounts["scraped"] ?? 0) + (foodCounts["seeded"] ?? 0);
+
+  let message: string | undefined;
+  if (totalData === 0) {
+    message = "No ride or food history data found. Import your Uber/Swiggy data or seed demo data to enable pattern-based suggestions.";
+  } else if (active.length === 0) {
+    message = "No suggestion generated — no strong patterns match the current day and time. Suggestions appear when your current time aligns with your historical ride/food ordering patterns.";
+  }
+
   broadcast({
     type: "system",
     action: "evaluation_complete",
     evaluation: {
-      rideCount: getRideHistoryCount(),
-      foodCount: getFoodHistoryCount(),
+      rideCount: rideCounts["scraped"] ?? 0,
+      foodCount: foodCounts["scraped"] ?? 0,
       suggestionGenerated: active.length > 0,
+      ...(message && { message }),
     },
   });
 }

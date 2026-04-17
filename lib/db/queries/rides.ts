@@ -198,6 +198,41 @@ export function completeScrapeSession(
   ).run(Date.now(), tripsImported, error ? "failed" : "completed", error ?? null, id);
 }
 
+/** Summary of scraped (real) ride data for the sidebar. */
+export function getScrapedRideSummary(): {
+  total: number;
+  avgFare: number;
+  topDest: string | null;
+  oldestMs: number | null;
+  newestMs: number | null;
+} | null {
+  const db = getDb();
+  const stats = db
+    .prepare(
+      `SELECT COUNT(*) as total, AVG(fare) as avg_fare,
+              MIN(timestamp) as oldest_ms, MAX(timestamp) as newest_ms
+       FROM ride_history WHERE data_source = 'scraped'`
+    )
+    .get() as { total: number; avg_fare: number; oldest_ms: number; newest_ms: number } | undefined;
+
+  if (!stats || stats.total === 0) return null;
+
+  const topRow = db
+    .prepare(
+      `SELECT dest_label FROM ride_history WHERE data_source = 'scraped'
+       GROUP BY dest_label ORDER BY COUNT(*) DESC LIMIT 1`
+    )
+    .get() as { dest_label: string } | undefined;
+
+  return {
+    total: stats.total,
+    avgFare: Math.round(stats.avg_fare ?? 0),
+    topDest: topRow?.dest_label ?? null,
+    oldestMs: stats.oldest_ms,
+    newestMs: stats.newest_ms,
+  };
+}
+
 /** Get the last scrape session. */
 export function getLastScrapeSession(): {
   started_at: number;
